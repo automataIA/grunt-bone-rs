@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=grunt-bone dictation
+Comment=Offline speech-to-text dictation
+Exec=grunt-bone-rs
+Icon=grunt-bone-rs
+Terminal=false
+Categories=Utility;
+Keywords=dictation;speech;transcription;offline;
+StartupNotify=false

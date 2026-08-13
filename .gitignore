@@ -1,0 +1,31 @@
+/target
+/bench/rnnoise-spike/target/
+/test-enigo/target/
+/info
+/bench/samples/
+/bench/results.tsv
+/bench/run.log
+/.rag-bone/
+/.playwright-cli/
+/runtime/
+/.venv-bench-hf/
+/bench/__pycache__/
+
+# Local microphone diagnostics and ad-hoc recordings.
+/mio_test.wav
+/test.wav
+/test_mic.wav
+
+# Audio recordings and exported subtitle/transcript formats must stay local.
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.opus
+*.srt
+*.vtt
+
+# Local assistant configuration, not project source.
+/.claude/
