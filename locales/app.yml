@@ -1,0 +1,801 @@
+_version: 2
+
+# Interface strings, keyed by desktop language (src/locale.rs picks it up
+# from LANGUAGE/LC_ALL/LC_MESSAGES/LANG). English is the fallback: a key
+# missing a translation renders in English instead of failing.
+#
+# Adding a language = adding its code under every key here. The STT model
+# is multilingual, so the interface should not be the part that forces
+# English on the user.
+
+_version: 2
+tray.pause:
+  en: Pause dictation
+  it: Pausa dettatura
+  de: Diktat pausieren
+  es: Pausar dictado
+  pt: Pausar ditado
+  fr: Mettre la dictée en pause
+  pl: Wstrzymaj dyktowanie
+  el: Παύση υπαγόρευσης
+  uk: Призупинити диктування
+tray.paste_last:
+  en: Paste last transcript
+  it: Incolla ultima trascrizione
+  de: Letztes Transkript einfügen
+  es: Pegar última transcripción
+  pt: Colar última transcrição
+  fr: Coller la dernière transcription
+  pl: Wklej ostatni zapis
+  el: Επικόλληση τελευταίου μεταγράφου
+  uk: Вставити останній транскрипт
+tray.history:
+  en: History…
+  it: Cronologia…
+  de: Verlauf…
+  es: Historial…
+  pt: Histórico…
+  fr: Historique…
+  pl: Historia…
+  el: Ιστορικό…
+  uk: Історія…
+tray.grunts:
+  en: My Grunts…
+  it: I miei Grunt…
+  de: Meine Grunts…
+  es: Mis Grunts…
+  pt: Meus Grunts…
+  fr: Mes Grunts…
+  pl: Moje Grunts…
+  el: Τα Grunt μου…
+  uk: Мої Grunts…
+tray.voice_commands:
+  en: Voice commands
+  it: Comandi vocali
+  de: Sprachbefehle
+  es: Comandos de voz
+  pt: Comandos de voz
+  fr: Commandes vocaux
+  pl: Polecenia głosowe
+  el: Φωνητικές εντολές
+  uk: Голосові команди
+tray.toggle_mode:
+  en: Toggle mode (press to start/stop)
+  it: Modalità toggle (premi per avviare/fermare)
+  de: Umschaltmodus (Drücken zum Starten/Stoppen)
+  es: Modo conmutador (pulsa para iniciar/detener)
+  pt: Modo alternar (prima para iniciar/parar)
+  fr: Mode bascule (appuyer pour démarrer/arrêter)
+  pl: Tryb przełączania (naciśnij, aby uruchomić/zatrzymać)
+  el: Λειτουργία εναλλαγής (πατήστε για έναρξη/διακοπή)
+  uk: Режим перемикання (натисніть, щоб стартувати/зупинити)
+tray.clipboard_only:
+  en: Clipboard only
+  it: Solo appunti
+  de: Nur Zwischenablage
+  es: Solo portapapeles
+  pt: Só área de transferência
+  fr: Presse-papiers uniquement
+  pl: Tylko schowek
+  el: Μόνο πρόχειρο
+  uk: Лише буфер обміну
+tray.settings:
+  en: Settings…
+  it: Impostazioni…
+  de: Einstellungen…
+  es: Ajustes…
+  pt: Definições…
+  fr: Paramètres…
+  pl: Ustawienia…
+  el: Ρυθμίσεις…
+  uk: Налаштування…
+tray.quit:
+  en: Quit
+  it: Esci
+  de: Beenden
+  es: Salir
+  pt: Sair
+  fr: Quitter
+  pl: Zakończ
+  el: Έξοδος
+  uk: Вийти
+settings.window_title:
+  en: grunt-bone settings
+  it: Impostazioni grunt-bone
+  de: grunt-bone-Einstellungen
+  es: Ajustes de grunt-bone
+  pt: Definições do grunt-bone
+  fr: Paramètres grunt-bone
+  pl: Ustawienia grunt-bone
+  el: Ρυθμίσεις grunt-bone
+  uk: Налаштування grunt-bone
+settings.title:
+  en: grunt-bone dictation
+  it: Dettatura grunt-bone
+  de: grunt-bone-Diktat
+  es: Dictado de grunt-bone
+  pt: Ditado do grunt-bone
+  fr: Dictée grunt-bone
+  pl: Dyktowanie grunt-bone
+  el: Υπαγόρευση grunt-bone
+  uk: Диктування grunt-bone
+settings.tagline:
+  en: 'Hold the hotkey and speak — release to paste. A quick tap locks hands-free: tap again to stop, Esc to cancel.'
+  it: 'Tieni premuto il tasto e parla — rilascia per incollare. Un tocco breve blocca in mani libere: tocca di nuovo per fermare, Esc per annullare.'
+  de: 'Hotkey gedrückt halten und sprechen — beim Loslassen wird eingefügt. Ein kurzer Tipp aktiviert Freisprech: nochmal tippen zum Stoppen, Esc zum Abbrechen.'
+  es: 'Mantén la tecla y habla — suelta para pegar. Un toque rápido bloquea en manos libres: vuelve a tocar para detener, Esc para cancelar.'
+  pt: 'Prima e mantenha a tecla e fale — solte para colar. Um toque rápido bloqueia em mãos-livres: toque de novo para parar, Esc para cancelar.'
+  fr: 'Maintenez la touche et parlez — relâchez pour coller. Un appui rapide active le mode mains libres : appuyez à nouveau pour arrêter, Échap pour annuler.'
+  pl: 'Przytrzymaj klawisz i mów — puść, aby wkleić. Krótkie dotknięcie blokuje tryb wolnych rąk: dotknij ponownie, aby zatrzymać, Esc aby anulować.'
+  el: 'Κρατήστε το πλήκτρο και μιλήστε — αφήστε για επικόλληση. Μια γρήγορη πατούσα κλειδώνει σε λειτουργία χειρονομίας: πατήστε ξανά για διακοπή, Esc για ακύρωση.'
+  uk: 'Утримуйте клавішу і говоріть — відпустіть, щоб вставити. Швидке натискання блокує в режимі вільних рук: натисніть ще раз, щоб зупинити, Esc для скасування.'
+settings.section.shortcuts:
+  en: SHORTCUTS
+  it: SCORCIATOIE
+  de: TASTENKOMBINATIONEN
+  es: ATAJOS
+  pt: ATALHOS
+  fr: RACCOURCIS
+  pl: SKRÓTY
+  el: ΣΥΝΤΟΜΕΥΣΕΙΣ
+  uk: ГАРЯЧІ КЛАВІШІ
+settings.section.behavior:
+  en: BEHAVIOR
+  it: COMPORTAMENTO
+  de: VERHALTEN
+  es: COMPORTAMIENTO
+  pt: COMPORTAMENTO
+  fr: COMPORTEMENT
+  pl: ZACHOWANIE
+  el: ΣΥΜΠΕΡΙΦΟΡΑ
+  uk: ПОВЕДІНКА
+settings.section.delivery:
+  en: FEEDBACK & DELIVERY
+  it: FEEDBACK E CONSEGNA
+  de: RÜCKMELDUNG & AUSGABE
+  es: FEEDBACK Y ENTREGA
+  pt: FEEDBACK E ENTREGA
+  fr: RETOUR ET LIVRAISON
+  pl: SPRZĘŻENIE I DOSTAWA
+  el: ΑΝΑΝΕΩΣΗ ΚΑΙ ΠΑΡΑΔΟΣΗ
+  uk: ПОВІДОМЛЕННЯ ТА ДОСТАВКА
+settings.section.dictionary:
+  en: DICTIONARY
+  it: DIZIONARIO
+  de: WÖRTERBUCH
+  es: DICCIONARIO
+  pt: DICIONÁRIO
+  fr: DICTIONNAIRE
+  pl: SŁOWNIK
+  el: ΛΕΞΙΚΟ
+  uk: СЛОВНИК
+settings.hotkey.dictation:
+  en: Dictation hotkey
+  it: Tasto di dettatura
+  de: Diktat-Hotkey
+  es: Tecla de dictado
+  pt: Tecla de ditado
+  fr: Touche de dictée
+  pl: Klawisz dyktowania
+  el: Πλήκτρο υπαγόρευσης
+  uk: Клавіша диктування
+settings.hotkey.dictation_hint:
+  en: Click, then press the combination. Hold = push-to-talk · tap = hands-free lock.
+  it: Fai clic, poi premi la combinazione. Tieni premuto = push-to-talk · tocca = mani libere.
+  de: Klicken, dann die Kombination drücken. Halten = Push-to-Talk · Tippen = Freisprech-Sperre.
+  es: Haz clic y luego pulsa la combinación. Mantener = push-to-talk · tocar = bloqueo manos libres.
+  pt: Clique e depois prima a combinação. Premir = push-to-talk · tocar = bloquear mãos-livres.
+  fr: Cliquez, puis appuyez sur la combinaison. Maintenir = push-to-talk · appui court = verrouillage mains libres.
+  pl: Kliknij, a następnie naciśnij kombinację. Przytrzymaj = push-to-talk · dotknij = blokada wolnych rąk.
+  el: Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. Κράτημα = push-to-talk · πατούσα = κλείδωμα χειρονομίας.
+  uk: Натисніть, потім натисніть комбінацію. Утримання = push-to-talk · торкання = блокування вільних рук.
+settings.hotkey.dictation_hint_wayland:
+  en: 'Click, then press the combination. (Wayland IPC forces toggle: click to start/stop)'
+  it: 'Fai clic, poi premi la combinazione. (Su Wayland vale solo il toggle: premi per avviare/fermare)'
+  de: 'Klicken, dann die Kombination drücken. (Wayland-IPC erzwingt Umschalten: Klicken zum Starten/Stoppen)'
+  es: 'Haz clic y luego pulsa la combinación. (El IPC de Wayland fuerza conmutación: clic para iniciar/detener)'
+  pt: 'Clique e depois prima a combinação. (O IPC do Wayland força alternar: clique para iniciar/parar)'
+  fr: 'Cliquez, puis appuyez sur la combinaison. (L''IPC Wayland force le mode bascule : clic pour démarrer/arrêter)'
+  pl: 'Kliknij, a następnie naciśnij kombinację. (IPC Wayland wymusza przełączanie: kliknij, aby uruchomić/zatrzymać)'
+  el: 'Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. (Το IPC του Wayland επιβάλλει εναλλαγή: κλικ για έναρξη/διακοπή)'
+  uk: 'Натисніть, потім натисніть комбінацію. (IPC Wayland примусово перемикає: клік, щоб стартувати/зупинити)'
+settings.hotkey.paste:
+  en: Paste last transcript
+  it: Incolla ultima trascrizione
+  de: Letztes Transkript einfügen
+  es: Pegar última transcripción
+  pt: Colar última transcrição
+  fr: Coller la dernière transcription
+  pl: Wklej ostatni zapis
+  el: Επικόλληση τελευταίου μεταγράφου
+  uk: Вставити останній транскрипт
+settings.hotkey.paste_hint:
+  en: Re-pastes your previous dictation anywhere.
+  it: Reincolla la dettatura precedente in qualsiasi app.
+  de: Fügt deine vorherige Diktation überall erneut ein.
+  es: Repega tu dictado anterior en cualquier lugar.
+  pt: Volta a colar o ditado anterior em qualquer lugar.
+  fr: Recolle votre dictée précédente n'importe où.
+  pl: Wkleja ponownie poprzednie dyktowanie w dowolnym miejscu.
+  el: Επικολλά ξανά την προηγούμενη υπαγόρευση οπουδήποτε.
+  uk: Вставляє заново попереднє диктування будь-де.
+settings.hotkey.grunt:
+  en: Grunt hotkey (voice note)
+  it: Tasto Grunt (nota vocale)
+  de: Grunt-Hotkey (Sprachnotiz)
+  es: Tecla de Grunt (nota de voz)
+  pt: Tecla de Grunt (nota de voz)
+  fr: Touche Grunt (note vocale)
+  pl: Klawisz Grunt (notatka głosowa)
+  el: Πλήκτρο Grunt (ηχητική σημείωση)
+  uk: Клавіша Grunt (голосова нотатка)
+settings.hotkey.grunt_hint:
+  en: 'Hold and speak: the note is transcribed live and saved to My Grunts.'
+  it: 'Tieni premuto e parla: la nota è trascritta dal vivo e salvata in I miei Grunt.'
+  de: 'Gedrückt halten und sprechen: die Notiz wird live transkribiert und in Meine Grunts gespeichert.'
+  es: 'Mantén y habla: la nota se transcribe en vivo y se guarda en Mis Grunts.'
+  pt: 'Prima e mantenha e fale: a nota é transcrita ao vivo e guardada em Meus Grunts.'
+  fr: 'Maintenez et parlez : la note est transcrite en direct et enregistrée dans Mes Grunts.'
+  pl: 'Przytrzymaj i mów: notatka jest transkrybowana na żywo i zapisywana w Moje Grunts.'
+  el: 'Κρατήστε και μιλήστε: η σημείωση μεταγράφεται ζωντανά και αποθηκεύεται στα Τα Grunt μου.'
+  uk: 'Утримуйте і говоріть: нотатка транскрибується наживо і зберігається в Мої Grunts.'
+settings.hotkey.recording:
+  en: Press the shortcut… (Esc cancels)
+  it: Premi la scorciatoia… (Esc annulla)
+  de: Tastenkombination drücken… (Esc bricht ab)
+  es: Pulsa la combinación… (Esc cancela)
+  pt: Prima a combinação… (Esc cancela)
+  fr: Appuyez sur le raccourci… (Échap annule)
+  pl: Naciśnij skrót… (Esc anuluje)
+  el: Πατήστε τη συντόμευση… (το Esc ακυρώνει)
+  uk: Натисніть спаланку… (Esc скасовує)
+settings.check.voice_commands:
+  en: 'Voice commands: end a dictation with "press enter", "new line", "delete that sentence", "delete everything" (translated for your desktop language)'
+  it: 'Comandi vocali: chiudi la dettatura con "premi invio", "a capo", "cancella ultima frase", "cancella tutto"'
+  de: 'Sprachbefehle: beende ein Diktat mit "Eingabetaste", "neue Zeile", "diesen Satz löschen", "alles löschen"'
+  es: 'Comandos de voz: finaliza un dictado con "intro", "nueva línea", "borrar esa frase", "borrar todo"'
+  pt: 'Comandos de voz: termine um ditado com "enter", "nova linha", "apagar essa frase", "apagar tudo"'
+  fr: 'Commandes vocaux : terminez une dictée par « entrée », « nouvelle ligne », « supprimer cette phrase », « tout supprimer »'
+  pl: 'Polecenia głosowe: zakończ dyktowanie przez "enter", "nowa linia", "usuń to zdanie", "usuń wszystko"'
+  el: 'Φωνητικές εντολές: κλείστε μια υπαγόρευση με "enter", "νέα γραμμή", "διέγραψε αυτή την πρόταση", "διέγραψε όλα"'
+  uk: 'Голосові команди: завершуйте диктування фразами "enter", "новий рядок", "видалити це речення", "видалити все"'
+settings.check.remove_fillers:
+  en: Remove fillers ("ehm", "um") and verbal tics
+  it: Togli le esitazioni ("ehm", "uhm") e i tic verbali
+  de: Füllwörter ("ähm", "äh") und verbale Tics entfernen
+  es: Quitar muletillas ("ehm", "um") y tics verbales
+  pt: Remover muletas ("ehm", "uh") e tiques verbais
+  fr: Supprimer les hésitations (« euh », « heu ») et tics verbaux
+  pl: Usuń wypełniacze ("ehm", "um") i tiki słowne
+  el: Αφαίρεση λέξε-λέγε ("εμ", "μμ") και λεκτικών τικ
+  uk: Прибирати слова-заповнювачі ("ем", "угу") та вербальні тики
+settings.check.collapse_repeats:
+  en: Collapse a stuttered word ("the the file" → "the file")
+  it: Unisci una parola ripetuta ("il il file" → "il file")
+  de: Wiederholtes Wort zusammenfassen ("die die Datei" → "die Datei")
+  es: Unir una palabra tartamudeada ("el el archivo" → "el archivo")
+  pt: Unir uma palavra gaguejada ("o o ficheiro" → "o ficheiro")
+  fr: Fusionner un mot bégayé (« le le fichier » → « le fichier »)
+  pl: Złącz zająknięte słowo ("ten ten plik" → "ten plik")
+  el: Ένωση επαναλαμβανόμενης λέξης ("το το αρχείο" → "το αρχείο")
+  uk: Об'єднати слово з заїканням ("це це файл" → "це файл")
+settings.check.self_correction:
+  en: 'Keep only the corrected half of "Tuesday, I mean Wednesday" (opt-in: can drop words you meant to keep)'
+  it: 'Tieni solo la parte corretta di "martedì, anzi mercoledì" (opzionale: può togliere parole volute)'
+  de: 'Nur den korrigierten Teil von "Dienstag, ich meine Mittwoch" behalten (optional: kann Wörter entfernen, die du behalten wolltest)'
+  es: 'Conservar solo la parte corregida de "martes, o sea miércoles" (opcional: puede eliminar palabras que querías conservar)'
+  pt: 'Manter apenas a parte corrigida de "terça, quer dizer quarta" (opcional: pode remover palavras que queria manter)'
+  fr: 'Ne garder que la partie corrigée de « mardi, je veux dire mercredi » (optionnel : peut supprimer des mots que vous vouliez garder)'
+  pl: 'Zachowaj tylko poprawioną część "wtorek, to znaczy środa" (opcjonalne: może usunąć słowa, które chciałeś zachować)'
+  el: 'Διατήρηση μόνο της διορθωμένης φράσης "Τρίτη, εννοώ Τετάρτη" (προαιρετικό: μπορεί να αφαιρέσει λέξεις που θέλατε να κρατήσετε)'
+  uk: 'Зберегти лише виправлену частину "вівторок, точніше середа" (опційно: може вилучити слова, які ви хотіли залишити)'
+settings.check.auto_stop:
+  en: Stop by itself after 1.5 s of silence (one press instead of two)
+  it: Si ferma da solo dopo 1,5 s di silenzio (una pressione invece di due)
+  de: Nach 1,5 s Stille selbstständig stoppen (einmal statt zweimal drücken)
+  es: Detener solo tras 1,5 s de silencio (una pulsación en vez de dos)
+  pt: Parar sozinho após 1,5 s de silêncio (uma pressão em vez de duas)
+  fr: S'arrêter tout seul après 1,5 s de silence (une pression au lieu de deux)
+  pl: Zatrzymaj się po 1,5 s ciszy (jedno naciśnięcie zamiast dwóch)
+  el: Αυτόματη διακοπή μετά από 1,5 δ σιωπής (μία πατούσα αντί για δύο)
+  uk: Зупинятися сам після 1,5 с тиші (одне натискання замість двох)
+settings.check.toggle_mode:
+  en: Toggle mode (press to start, press again to stop)
+  it: Modalità toggle (premi per avviare, premi di nuovo per fermare)
+  de: Umschaltmodus (Drücken zum Starten, nochmal drücken zum Stoppen)
+  es: Modo conmutador (pulsa para iniciar, pulsa de nuevo para detener)
+  pt: Modo alternar (prima para iniciar, prima de novo para parar)
+  fr: Mode bascule (appuyer pour démarrer, appuyer à nouveau pour arrêter)
+  pl: Tryb przełączania (naciśnij, aby uruchomić, naciśnij ponownie, aby zatrzymać)
+  el: Λειτουργία εναλλαγής (πατήστε για έναρξη, πατήστε ξανά για διακοπή)
+  uk: Режим перемикання (натисніть, щоб стартувати, натисніть ще раз, щоб зупинити)
+settings.check.toggle_mode_wayland:
+  en: Toggle mode (forced by Wayland OS shortcuts)
+  it: Modalità toggle (imposta dalle scorciatoie di sistema Wayland)
+  de: Umschaltmodus (von Wayland-Systemkürzeln erzwungen)
+  es: Modo conmutador (forzado por los atajos de Wayland)
+  pt: Modo alternar (imposto pelos atalhos do Wayland)
+  fr: Mode bascule (imposé par les raccourcis Wayland)
+  pl: Tryb przełączania (wymuszony przez skróty Wayland)
+  el: Λειτουργία εναλλαγής (επιβάλλεται από τις συντομεύσεις του Wayland)
+  uk: Режим перемикання (нав'язується системними скороченнями Wayland)
+settings.check.audio_cues:
+  en: Audio cues (short beep when recording starts / stops / is cancelled)
+  it: Segnali sonori (beep breve su avvio / stop / annullamento)
+  de: Akustische Signale (kurzer Piepton beim Starten / Stoppen / Abbrechen der Aufnahme)
+  es: Señales de audio (breve pitido al iniciar / detener / cancelar la grabación)
+  pt: Sinais sonoros (breve bipe ao iniciar / parar / cancelar a gravação)
+  fr: Signaux sonores (bip court au démarrage / arrêt / annulation de l'enregistrement)
+  pl: Sygnały dźwiękowe (krótki sygnał przy starcie / zatrzymaniu / anulowaniu nagrywania)
+  el: Ηχητικά σήματα (βραχύς ήχος στην έναρξη / διακοπή / ακύρωση της εγγραφής)
+  uk: Звукові сигнали (короткий сигнал під час старту / зупинки / скасування запису)
+settings.check.noise_reduction:
+  en: Reduce steady microphone hiss (9 dB; opt-in, may change voice tone)
+  it: Riduci il fruscio costante del microfono (9 dB; opzionale, può alterare il timbro)
+  de: Konstantes Mikrofonrauschen reduzieren (9 dB; optional, kann die Stimme verändern)
+  es: Reducir el silbido constante del micrófono (9 dB; opcional, puede alterar el tono de voz)
+  pt: Reduzir o sibilo constante do microfone (9 dB; opcional, pode alterar o timbre)
+  fr: Réduire le souffle constant du micro (9 dB ; optionnel, peut modifier le timbre de la voix)
+  pl: Redukcja stałego szumu mikrofonu (9 dB; opcjonalne, może zmienić barwę głosu)
+  el: Μείωση του σταθερού ψιθύρου του μικροφώνου (9 dB· προαιρετικό, μπορεί να αλλάξει τον τόνο της φωνής)
+  uk: Зменшення постійного шипіння мікрофона (9 дБ; опційно, може змінити тембр голосу)
+settings.check.clipboard_only:
+  en: Clipboard only (no automatic paste keystroke)
+  it: Solo appunti (nessuna pressione di incolla automatica)
+  de: Nur Zwischenablage (kein automatisches Einfügen)
+  es: Solo portapapeles (sin pulsación automática de pegado)
+  pt: Só área de transferência (sem pressão automática de colar)
+  fr: Presse-papiers uniquement (sans frappe de collage automatique)
+  pl: Tylko schowek (bez automatycznego wklejania)
+  el: Μόνο πρόχειρο (χωρίς αυτόματο πάτημα επικόλλησης)
+  uk: Лише буфер обміну (без автоматичного натискання вставки)
+settings.device.label:
+  en: Microphone device
+  it: Microfono
+  de: Mikrofon
+  es: Dispositivo de micrófono
+  pt: Dispositivo de microfone
+  fr: Microphone
+  pl: Mikrofon
+  el: Συσκευή μικροφώνου
+  uk: Пристрій мікрофона
+settings.device.hint:
+  en: Use an exact available device name; leave blank for the system default.
+  it: Usa il nome esatto di un dispositivo disponibile; vuoto = predefinito di sistema.
+  de: Genauen Namen eines verfügbaren Geräts verwenden; leer = Systemstandard.
+  es: Usa el nombre exacto de un dispositivo disponible; vacío = predeterminado del sistema.
+  pt: Use o nome exato de um dispositivo disponível; vazio = predefinido do sistema.
+  fr: Utilisez le nom exact d'un périphérique disponible ; vide = valeur système par défaut.
+  pl: Użyj dokładnej nazwy dostępnego urządzenia; puste = domyślne systemowe.
+  el: Χρησιμοποιήστε ακριβές όνομα διαθέσιμης συσκευής· κενό = προεπιλογή συστήματος.
+  uk: Вкажіть точну назву доступного пристрою; порожньо = системний за замовчуванням.
+settings.device.default:
+  en: System default
+  it: Predefinito di sistema
+  de: Systemstandard
+  es: Predeterminado del sistema
+  pt: Predefinido do sistema
+  fr: Valeur système par défaut
+  pl: Domyślne systemowe
+  el: Προεπιλογή συστήματος
+  uk: Системний за замовчуванням
+settings.device.default_with_list:
+  en: 'System default · available: %{names}'
+  it: 'Predefinito di sistema · disponibili: %{names}'
+  de: 'Systemstandard · verfügbar: %{names}'
+  es: 'Predeterminado del sistema · disponibles: %{names}'
+  pt: 'Predefinido do sistema · disponíveis: %{names}'
+  fr: 'Valeur système par défaut · disponibles : %{names}'
+  pl: 'Domyślne systemowe · dostępne: %{names}'
+  el: 'Προεπιλογή συστήματος · διαθέσιμα: %{names}'
+  uk: 'Системний за замовчуванням · доступні: %{names}'
+settings.dictionary.hint:
+  en: Spoken words replaced in every transcript (names, jargon, casing). Word-boundary, case-insensitive. Use \n in the written form for a multi-line snippet.
+  it: Parole dette sostituite in ogni trascrizione (nomi, gergo, maiuscole). Solo parole intere, senza distinzione di maiuscole. Usa \n nella forma scritta per uno snippet multi-riga.
+  de: Gesprochene Wörter, die in jedem Transkript ersetzt werden (Namen, Jargon, Groß-/Kleinschreibung). Wortgrenze, ohne Berücksichtigung der Groß-/Kleinschreibung. Verwende \n in der Schriftform für einen mehrzeiligen Schnipsel.
+  es: Palabras habladas reemplazadas en cada transcripción (nombres, jerga, mayúsculas). Solo palabras completas, sin distinguir mayúsculas. Usa \n en la forma escrita para un fragmento de varias líneas.
+  pt: Palavras ditas substituídas em cada transcrição (nomes, jargão, maiúsculas). Só palavras inteiras, sem distinguir maiúsculas. Use \n na forma escrita para um snippet de várias linhas.
+  fr: Mots parlés remplacés dans chaque transcription (noms, jargon, casse). Limites de mots, insensible à la casse. Utilisez \n dans la forme écrite pour un extrait multiligne.
+  pl: Wypowiadane słowa zastępowane w każdym zapisie (nazwy, żargon, wielkość liter). Całe słowa, bez uwzględniania wielkości liter. Użyj \n w formie pisanej, aby uzyskać wielowierszowy fragment.
+  el: Προφερόμενες λέξεις που αντικαθίστανται σε κάθε μεταγραφή (ονόματα, ιδίωμα, κεφαλαία). Μόνο ολόκληρες λέξεις, χωρίς διάκριση πεζών-κεφαλαίων. Χρησιμοποιήστε \n στη γραπτή μορφή για απόσπασμα πολλαπλών γραμμών.
+  uk: Вимовлені слова, що замінюються в кожному транскрипті (назви, жаргон, регістр). Цілі слова, без урахування регістру. Використовуйте \n у письмовій формі для багаторядкового фрагмента.
+settings.dictionary.spoken_placeholder:
+  en: spoken, e.g. gpu
+  it: detto, es. gpu
+  de: gesprochen, z. B. gpu
+  es: hablado, p. ej. gpu
+  pt: dito, ex. gpu
+  fr: parlé, ex. gpu
+  pl: mówione, np. gpu
+  el: προφορικό, π.χ. gpu
+  uk: усне, напр. gpu
+settings.dictionary.written_placeholder:
+  en: written, e.g. GPU
+  it: scritto, es. GPU
+  de: geschrieben, z. B. GPU
+  es: escrito, p. ej. GPU
+  pt: escrito, ex. GPU
+  fr: écrit, ex. GPU
+  pl: pisane, np. GPU
+  el: γραπτό, π.χ. GPU
+  uk: письмове, напр. GPU
+settings.dictionary.add:
+  en: Add
+  it: Aggiungi
+  de: Hinzufügen
+  es: Añadir
+  pt: Adicionar
+  fr: Ajouter
+  pl: Dodaj
+  el: Προσθήκη
+  uk: Додати
+settings.dictionary.incomplete:
+  en: 'Dictionary: fill both the spoken and written form.'
+  it: 'Dizionario: compila sia la forma detta sia quella scritta.'
+  de: 'Wörterbuch: fülle sowohl die gesprochene als auch die geschriebene Form aus.'
+  es: 'Diccionario: rellena tanto la forma hablada como la escrita.'
+  pt: 'Dicionário: preencha a forma dita e a escrita.'
+  fr: 'Dictionnaire : renseignez à la fois la forme parlée et écrite.'
+  pl: 'Słownik: wypełnij formę mówioną i pisaną.'
+  el: 'Λεξικό: συμπληρώστε και την προφορική και τη γραπτή μορφή.'
+  uk: 'Словник: заповніть усну та письмову форми.'
+settings.dictionary.added:
+  en: Dictionary entry added — remember to Save.
+  it: Voce aggiunta al dizionario — ricordati di salvare.
+  de: Wörterbucheintrag hinzugefügt — bitte Speichern.
+  es: Entrada de diccionario añadida — recuerda Guardar.
+  pt: Entrada de dicionário adicionada — lembre-se de Guardar.
+  fr: Entrée de dictionnaire ajoutée — n'oubliez pas d'enregistrer.
+  pl: Dodano wpis do słownika — pamiętaj o Zapisz.
+  el: Προστέθηκε καταχώριση λεξικού — μην ξεχάσετε Αποθήκευση.
+  uk: Додано запис до словника — не забудьте натиснути «Зберегти».
+settings.dictionary.removed:
+  en: Dictionary entry removed — remember to Save.
+  it: Voce rimossa dal dizionario — ricordati di salvare.
+  de: Wörterbucheintrag entfernt — bitte Speichern.
+  es: Entrada de diccionario eliminada — recuerda Guardar.
+  pt: Entrada de dicionário removida — lembre-se de Guardar.
+  fr: Entrée de dictionnaire supprimée — n'oubliez pas d'enregistrer.
+  pl: Usunięto wpis ze słownika — pamiętaj o Zapisz.
+  el: Αφαιρέθηκε καταχώριση λεξικού — μην ξεχάσετε Αποθήκευση.
+  uk: Вилучено запис зі словника — не забудьте натиснути «Зберегти».
+settings.save:
+  en: Save
+  it: Salva
+  de: Speichern
+  es: Guardar
+  pt: Guardar
+  fr: Enregistrer
+  pl: Zapisz
+  el: Αποθήκευση
+  uk: Зберегти
+settings.saved:
+  en: Saved ✓ — the daemon picks it up within a second.
+  it: Salvato ✓ — il daemon lo applica entro un secondo.
+  de: Gespeichert ✓ — der Daemon übernimmt es innerhalb einer Sekunde.
+  es: Guardado ✓ — el demonio lo aplica en menos de un segundo.
+  pt: Guardado ✓ — o daemon aplica-o num segundo.
+  fr: Enregistré ✓ — le démon le prend en compte en moins d'une seconde.
+  pl: Zapisano ✓ — demon zastosuje to w ciągu sekundy.
+  el: Αποθηκεύτηκε ✓ — ο δαίμονας το εφαρμόζει σε ένα δευτερόλεπτο.
+  uk: Збережено ✓ — демон застосує це за секунду.
+settings.save_failed:
+  en: 'Save failed: %{error}'
+  it: 'Salvataggio fallito: %{error}'
+  de: 'Speichern fehlgeschlagen: %{error}'
+  es: 'Error al guardar: %{error}'
+  pt: 'Falha ao guardar: %{error}'
+  fr: 'Échec de l''enregistrement : %{error}'
+  pl: 'Zapis nie powiódł się: %{error}'
+  el: 'Αποτυχία αποθήκευσης: %{error}'
+  uk: 'Не вдалося зберегти: %{error}'
+settings.invalid_hotkey:
+  en: 'Invalid %{field}: "%{value}"'
+  it: '%{field} non valido: "%{value}"'
+  de: 'Ungültig %{field}: "%{value}"'
+  es: 'No válido %{field}: "%{value}"'
+  pt: '%{field} inválido: "%{value}"'
+  fr: '%{field} non valide : « %{value} »'
+  pl: 'Nieprawidłowe %{field}: "%{value}"'
+  el: 'Μη έγκυρο %{field}: « %{value} »'
+  uk: 'Неприпустиме %{field}: "%{value}"'
+settings.field.hotkey:
+  en: hotkey
+  it: tasto di dettatura
+  de: Hotkey
+  es: tecla
+  pt: tecla
+  fr: touche
+  pl: klawisz
+  el: πλήκτρο
+  uk: клавіша
+settings.field.paste_hotkey:
+  en: paste hotkey
+  it: tasto di incolla
+  de: Einfüge-Hotkey
+  es: tecla de pegar
+  pt: tecla de colar
+  fr: touche de collage
+  pl: klawisz wklejania
+  el: πλήκτρο επικόλλησης
+  uk: клавіша вставки
+settings.field.grunt_hotkey:
+  en: grunt hotkey
+  it: tasto Grunt
+  de: Grunt-Hotkey
+  es: tecla de Grunt
+  pt: tecla de Grunt
+  fr: touche Grunt
+  pl: klawisz Grunt
+  el: πλήκτρο Grunt
+  uk: клавіша Grunt
+settings.duplicate_hotkeys:
+  en: Shortcuts must all be different.
+  it: Le scorciatoie devono essere tutte diverse.
+  de: Alle Tastenkombinationen müssen unterschiedlich sein.
+  es: Los atajos deben ser todos distintos.
+  pt: Os atalhos devem ser todos diferentes.
+  fr: Les raccourcis doivent tous être différents.
+  pl: Wszystkie skróty muszą być różne.
+  el: Όλες οι συντομεύσεις πρέπει να είναι διαφορετικές.
+  uk: Усі спаланки мають бути різними.
+settings.unsupported_key:
+  en: 'Unsupported key: "%{combo}"'
+  it: 'Tasto non supportato: "%{combo}"'
+  de: 'Nicht unterstützte Taste: "%{combo}"'
+  es: 'Tecla no admitida: "%{combo}"'
+  pt: 'Tecla não suportada: "%{combo}"'
+  fr: 'Touche non prise en charge : « %{combo} »'
+  pl: 'Nieobsługiwany klawisz: "%{combo}"'
+  el: 'Μη υποστηριζόμενο πλήκτρο: « %{combo} »'
+  uk: 'Непідтримувана клавіша: "%{combo}"'
+settings.model.installed:
+  en: 'Model: Parakeet TDT 0.6B v3 int8 · offline, nothing leaves this machine'
+  it: 'Modello: Parakeet TDT 0.6B v3 int8 · offline, niente esce da questo computer'
+  de: 'Modell: Parakeet TDT 0.6B v3 int8 · offline, nichts verlässt diesen Rechner'
+  es: 'Modelo: Parakeet TDT 0.6B v3 int8 · sin conexión, nada sale de este equipo'
+  pt: 'Modelo: Parakeet TDT 0.6B v3 int8 · offline, nada sai deste computador'
+  fr: 'Modèle : Parakeet TDT 0.6B v3 int8 · hors ligne, rien ne quitte cette machine'
+  pl: 'Model: Parakeet TDT 0.6B v3 int8 · offline, nic nie opuszcza tego komputera'
+  el: 'Μοντέλο: Parakeet TDT 0.6B v3 int8 · εκτός σύνδεσης, τίποτα δεν φεύγει από αυτόν τον υπολογιστή'
+  uk: 'Модель: Parakeet TDT 0.6B v3 int8 · офлайн, нічого не покидає цю машину'
+settings.model.missing:
+  en: Model not downloaded yet — the daemon fetches it (~700 MB) on first start.
+  it: Modello non ancora scaricato — il daemon lo prende (~700 MB) al primo avvio.
+  de: Modell noch nicht heruntergeladen — der Daemon lädt es (~700 MB) beim ersten Start.
+  es: Modelo aún no descargado — el demonio lo obtiene (~700 MB) en el primer inicio.
+  pt: Modelo ainda não descarregado — o daemon obtém-no (~700 MB) no primeiro arranque.
+  fr: Modèle pas encore téléchargé — le démon le récupère (~700 Mo) au premier démarrage.
+  pl: Model jeszcze nie pobrany — demon pobierze go (~700 MB) przy pierwszym uruchomieniu.
+  el: Το μοντέλο δεν έχει ληφθεί ακόμα — ο δαίμονας το φέρνει (~700 MB) στην πρώτη εκκίνηση.
+  uk: Модель ще не завантажена — демон завантажить її (~700 МБ) при першому запуску.
+grunt.stage.listening:
+  en: LISTENING…
+  it: IN ASCOLTO…
+  de: HÖRE ZU…
+  es: ESCUCHANDO…
+  pt: A OUVIR…
+  fr: ÉCOUTE…
+  pl: NASŁUCHUJĘ…
+  el: ΑΚΟΥΩ…
+  uk: СЛУХАЮ…
+grunt.stage.processing:
+  en: TRANSCRIBING…
+  it: TRASCRIVO…
+  de: TRANSKRIBIERE…
+  es: TRANSCRIBIENDO…
+  pt: A TRANSCREVER…
+  fr: TRANSCRIPTION…
+  pl: TRANSKRYBUJĘ…
+  el: ΜΕΤΑΓΡΑΦΗ…
+  uk: ТРАНСКРИБУЮ…
+grunt.stage.review:
+  en: YOUR GRUNT
+  it: IL TUO GRUNT
+  de: DEIN GRUNT
+  es: TU GRUNT
+  pt: O TEU GRUNT
+  fr: VOTRE GRUNT
+  pl: TWÓJ GRUNT
+  el: ΤΟ GRUNT ΣΟΥ
+  uk: ВАШ GRUNT
+grunt.cancel:
+  en: Cancel
+  it: Annulla
+  de: Abbrechen
+  es: Cancelar
+  pt: Cancelar
+  fr: Annuler
+  pl: Anuluj
+  el: Ακύρωση
+  uk: Скасувати
+grunt.speak_placeholder:
+  en: Speak…
+  it: Parla…
+  de: Sprich…
+  es: Habla…
+  pt: Fala…
+  fr: Parlez…
+  pl: Mów…
+  el: Μιλήστε…
+  uk: Говоріть…
+grunt.hint.listening:
+  en: Release to finish · quick tap locks hands-free · Esc cancels
+  it: Rilascia per finire · un tocco blocca in mani libere · Esc annulla
+  de: Loslassen zum Beenden · kurzer Tipp aktiviert Freisprech · Esc bricht ab
+  es: Soltar para terminar · un toque bloquea manos libres · Esc cancela
+  pt: Solte para terminar · um toque bloqueia mãos-livres · Esc cancela
+  fr: Relâcher pour terminer · appui court verrouille mains libres · Échap annule
+  pl: Puść, aby zakończyć · krótkie dotknięcie blokuje wolne ręce · Esc anuluje
+  el: Αφήστε για ολοκλήρωση · γρήγορη πατούσα κλειδώνει σε χειρονομία · Esc ακυρώνει
+  uk: Відпустіть, щоб завершити · швидке торкання блокує вільні руки · Esc скасовує
+grunt.hint.processing:
+  en: Transcribing your grunt…
+  it: Sto trascrivendo il tuo grunt…
+  de: Transkribiere deinen Grunt…
+  es: Transcribiendo tu grunt…
+  pt: A transcrever o teu grunt…
+  fr: Transcription de votre grunt…
+  pl: Transkrybuję twój grunt…
+  el: Μεταγραφή του grunt σου…
+  uk: Транскрибую ваш grunt…
+grunt.hint.review:
+  en: Edit freely — dictate more with %{hotkey} · Esc cancels
+  it: Modifica liberamente — detta ancora con %{hotkey} · Esc annulla
+  de: Frei bearbeiten — weiter diktieren mit %{hotkey} · Esc bricht ab
+  es: Edita libremente — dicta más con %{hotkey} · Esc cancela
+  pt: Edita livremente — dita mais com %{hotkey} · Esc cancela
+  fr: Modifiez librement — dictez plus avec %{hotkey} · Échap annule
+  pl: Edytuj dowolnie — dyktuj więcej z %{hotkey} · Esc anuluje
+  el: Επεξεργαστείτε ελεύθερα — υπαγορεύστε κι άλλο με %{hotkey} · Esc ακυρώνει
+  uk: Редагуйте вільно — диктуйте ще з %{hotkey} · Esc скасовує
+grunt.save:
+  en: Save
+  it: Salva
+  de: Speichern
+  es: Guardar
+  pt: Guardar
+  fr: Enregistrer
+  pl: Zapisz
+  el: Αποθήκευση
+  uk: Зберегти
+grunt.save_failed:
+  en: 'Save failed: %{error}'
+  it: 'Salvataggio fallito: %{error}'
+  de: 'Speichern fehlgeschlagen: %{error}'
+  es: 'Error al guardar: %{error}'
+  pt: 'Falha ao guardar: %{error}'
+  fr: 'Échec de l''enregistrement : %{error}'
+  pl: 'Zapis nie powiódł się: %{error}'
+  el: 'Αποτυχία αποθήκευσης: %{error}'
+  uk: 'Не вдалося зберегти: %{error}'
+grunt.discard_confirm:
+  en: Press Esc again to discard this grunt
+  it: Premi di nuovo Esc per buttare questo grunt
+  de: Erneut Esc drücken, um diesen Grunt zu verwerfen
+  es: Pulsa Esc de nuevo para descartar este grunt
+  pt: Prima Esc de novo para descartar este grunt
+  fr: Appuyez à nouveau sur Échap pour abandonner ce grunt
+  pl: Naciśnij ponownie Esc, aby odrzucić ten grunt
+  el: Πατήστε ξανά Esc για να απορρίψετε αυτό το grunt
+  uk: Натисніть Esc ще раз, щоб відхилити цей grunt
+list.grunts.title:
+  en: My Grunts
+  it: I miei Grunt
+  de: Meine Grunts
+  es: Mis Grunts
+  pt: Meus Grunts
+  fr: Mes Grunts
+  pl: Moje Grunts
+  el: Τα Grunt μου
+  uk: Мої Grunts
+list.history.title:
+  en: Dictation history
+  it: Cronologia dettature
+  de: Diktatverlauf
+  es: Historial de dictados
+  pt: Histórico de ditados
+  fr: Historique des dictées
+  pl: Historia dyktowania
+  el: Ιστορικό υπαγορεύσεων
+  uk: Історія диктувань
+list.grunts.empty:
+  en: No grunts yet — hold %{hotkey} and speak.
+  it: Nessun grunt — tieni premuto %{hotkey} e parla.
+  de: Noch keine Grunts — %{hotkey} gedrückt halten und sprechen.
+  es: Aún no hay grunts — mantén %{hotkey} y habla.
+  pt: Ainda sem grunts — prima %{hotkey} e fale.
+  fr: Pas encore de grunts — maintenez %{hotkey} et parlez.
+  pl: Brak gruntów — przytrzymaj %{hotkey} i mów.
+  el: Κανένα grunt ακόμα — κρατήστε %{hotkey} και μιλήστε.
+  uk: Ще немає грюнтів — утримуйте %{hotkey} і говоріть.
+list.history.empty:
+  en: No dictations yet — hold %{hotkey} and speak into any app.
+  it: Nessuna dettatura — tieni premuto %{hotkey} e parla in una qualsiasi app.
+  de: Noch keine Diktate — %{hotkey} gedrückt halten und in eine beliebige App sprechen.
+  es: Aún no hay dictados — mantén %{hotkey} y habla en cualquier aplicación.
+  pt: Ainda sem ditados — prima %{hotkey} e fale em qualquer aplicação.
+  fr: Pas encore de dictées — maintenez %{hotkey} et parlez dans n'importe quelle application.
+  pl: Brak dyktowań — przytrzymaj %{hotkey} i mów w dowolnej aplikacji.
+  el: Καμία υπαγόρευση ακόμα — κρατήστε %{hotkey} και μιλήστε σε οποιαδήποτε εφαρμογή.
+  uk: Ще немає диктувань — утримуйте %{hotkey} і говоріть у будь-якій програмі.
+list.copy:
+  en: Copy
+  it: Copia
+  de: Kopieren
+  es: Copiar
+  pt: Copiar
+  fr: Copier
+  pl: Kopiuj
+  el: Αντιγραφή
+  uk: Копіювати
+list.copied:
+  en: Copied ✓
+  it: Copiato ✓
+  de: Kopiert ✓
+  es: Copiado ✓
+  pt: Copiado ✓
+  fr: Copié ✓
+  pl: Skopiowano ✓
+  el: Αντιγράφηκε ✓
+  uk: Скопійовано ✓
+list.copy_failed:
+  en: 'Copy failed: %{error}'
+  it: 'Copia fallita: %{error}'
+  de: 'Kopieren fehlgeschlagen: %{error}'
+  es: 'Error al copiar: %{error}'
+  pt: 'Falha ao copiar: %{error}'
+  fr: 'Échec de la copie : %{error}'
+  pl: 'Kopiowanie nie powiodło się: %{error}'
+  el: 'Αποτυχία αντιγραφής: %{error}'
+  uk: 'Не вдалося копіювати: %{error}'
+list.delete:
+  en: Delete
+  it: Elimina
+  de: Löschen
+  es: Eliminar
+  pt: Eliminar
+  fr: Supprimer
+  pl: Usuń
+  el: Διαγραφή
+  uk: Видалити
+list.delete_confirm:
+  en: Delete?
+  it: Eliminare?
+  de: Löschen?
+  es: ¿Eliminar?
+  pt: Eliminar?
+  fr: Supprimer ?
+  pl: Usunąć?
+  el: Διαγραφή;
+  uk: Видалити?
+list.delete_failed:
+  en: 'Delete failed: %{error}'
+  it: 'Eliminazione fallita: %{error}'
+  de: 'Löschen fehlgeschlagen: %{error}'
+  es: 'Error al eliminar: %{error}'
+  pt: 'Falha ao eliminar: %{error}'
+  fr: 'Échec de la suppression : %{error}'
+  pl: 'Usuwanie nie powiodło się: %{error}'
+  el: 'Αποτυχία διαγραφής: %{error}'
+  uk: 'Не вдалося видалити: %{error}'
+list.load_failed:
+  en: 'Cannot load list: %{error}'
+  it: 'Impossibile caricare la lista: %{error}'
+  de: 'Liste kann nicht geladen werden: %{error}'
+  es: 'No se puede cargar la lista: %{error}'
+  pt: 'Não é possível carregar a lista: %{error}'
+  fr: 'Impossible de charger la liste : %{error}'
+  pl: 'Nie można wczytać listy: %{error}'
+  el: 'Αδυναμία φόρτωσης λίστας: %{error}'
+  uk: 'Не вдалося завантажити список: %{error}'
+list.refresh_failed:
+  en: 'Cannot refresh list: %{error}'
+  it: 'Impossibile aggiornare la lista: %{error}'
+  de: 'Liste kann nicht aktualisiert werden: %{error}'
+  es: 'No se puede actualizar la lista: %{error}'
+  pt: 'Não é possível atualizar a lista: %{error}'
+  fr: 'Impossible d''actualiser la liste : %{error}'
+  pl: 'Nie można odświeżyć listy: %{error}'
+  el: 'Αδυναμία ανανέωσης λίστας: %{error}'
+  uk: 'Не вдалося оновити список: %{error}'

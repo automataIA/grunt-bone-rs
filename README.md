@@ -26,11 +26,15 @@ the machine.
   <img src="assets/traybar-windows.png" alt="Tray icon on Windows" width="280">
 </p>
 
-- **Engine**: NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX, ~650 MB) via
+- **Engine**: NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX, ~640 MB) via
   [transcribe-rs] / [ort] — 25 European languages (it, en, fr, de, es,
   …) with automatic language detection and punctuation. The optional
-  `gpu` build selects ONNX Runtime CUDA on NVIDIA cards and falls back
-  to the CPU execution provider if CUDA cannot initialize.
+  `parakeet-vulkan` build accelerates the encoder on cross-vendor GPU
+  (NVIDIA or AMD discrete) via the Vulkan execution provider — the
+  fastest option, but one you build yourself (see below); the released
+  GPU bundles use the `gpu` build, ONNX Runtime CUDA on NVIDIA cards.
+  Both fall back to the CPU execution provider if the GPU path cannot
+  initialize.
 - **Fast**: real-time factor ~0.04 on a plain CPU (≈25× faster than
   real time); measured WER 6.9% on a 15-sample, 5-language benchmark.
 - **Headless daemon**: lives in the system tray — the logo icon shows a
@@ -38,14 +42,51 @@ the machine.
   hotkey (push-to-talk, tap-to-lock hands-free, or toggle),
   clipboard-preserving paste. The tray menu toggles the main options
   (voice commands, toggle mode, clipboard only) live, no restart needed.
-- **Voice commands** (offline, no LLM): end a dictation with *"premi
-  invio"* / *"press enter"* to send the message, or *"cancella tutto"* /
-  *"scratch that"* to throw it away. Only trailing phrases count, so the
-  same words inside a sentence are dictated normally.
+- **Localized interface** (English, Italian, German, Spanish, Portuguese,
+  French, Polish, Greek, Ukrainian): the model is multilingual,
+  so the UI follows the desktop language (`LANGUAGE`/`LC_ALL`/
+  `LC_MESSAGES`/`LANG`) instead of forcing English. Strings live in
+  `locales/app.yml`; adding a language means adding its code under each
+  key, and a missing translation falls back to English.
+- **Voice commands** (offline, no LLM): end a dictation with *"press
+  enter"* / *"send it"* to send the message, *"scratch that"* /
+  *"delete everything"* to throw it away, *"delete that sentence"* to
+  drop the last sentence, *"new line"* / *"new paragraph"* to break the
+  text. English is always active; the phrases are also translated for
+  the desktop language (`LANG`) in each of the nine shipped languages,
+  e.g. *"premi invio"*, *"cancella tutto"*, *"a capo"* on an Italian
+  desktop and *"drücke enter"*, *"lösche alles"*, *"neue zeile"* on a
+  German one. Only trailing phrases
+  count, so the same words inside a sentence are dictated normally.
+- **Transcript cleanup** (deterministic, no LLM, no added latency):
+  hesitations (*"ehm"*, *"um"*) and comma-fenced verbal tics are
+  dropped, and a stuttered word is collapsed (*"the the file"* → *"the
+  file"*). Optional third pass (off by default): keep only the corrected
+  half of *"Tuesday, I mean Wednesday"*. Each pass has its own checkbox
+  (`remove_fillers`, `collapse_repeats`, `self_correction`).
+- **Hands-free auto-stop**: with `auto_stop_silence_ms` set (checkbox =
+  1500 ms), a take ends by itself after that much silence, so a toggle
+  dictation needs one keypress instead of two. It arms only after real
+  speech has been heard, so a muted microphone never closes a take.
+- **Streaming commit** (`streaming_commit`, opt-in): past ~6 s, a take is
+  cut at pauses of at least 500 ms and the finished parts are transcribed
+  while you are still speaking, so the stop only waits for the tail. Off
+  by default: joining several transcripts costs a little accuracy at the
+  seams (bench `e22`/`e23`: mean WER 6.90% → 7.18%).
+- **Terminal-aware paste**: in a terminal a bare Ctrl+V is `quoted-insert`
+  and eats the dictation, so there the paste goes out as Ctrl+Shift+V. On
+  COSMIC the focused window is read from `ext_foreign_toplevel_list_v1` +
+  `zcosmic_toplevel_info_v1`; the usual emulators (cosmic-term, Alacritty,
+  foot, kitty, wezterm, gnome-terminal, konsole, ghostty, …) are built in,
+  and `terminal_apps` adds your own `app_id`s. Where the compositor does
+  not expose those protocols (GNOME, X11, Windows) nothing is detected and
+  plain Ctrl+V is used, as before.
 - **Personal dictionary** (offline find/replace): map spoken forms to
   written ones (`"gpu" = "GPU"`, `"visual studio code" = "VS Code"`),
   applied to every transcript case-insensitively on word boundaries.
-  Editable in the settings window or straight in `config.toml`.
+  A written form may contain `\n`, which makes it a multi-line snippet
+  (`"my signature" = "Dio\nPop!_OS"`). Editable in the settings window
+  or straight in `config.toml`.
 - **Dictation history**: the last 20 pasted transcripts are kept in
   **History…** (tray menu) with a Copy button each — a dictation is
   never lost to an unlucky focus change.
@@ -87,7 +128,33 @@ grunt-bone-rs bench            # WER/RTF benchmark on bench/samples
 grunt-bone-rs capture bench/samples/mic/quiet/it_01.wav \
   --seconds 8 --text "testo esatto da pronunciare"
 grunt-bone-rs ui               # settings window
+grunt-bone-rs trigger dictation  # start/stop dictation (for Wayland desktop shortcuts)
+grunt-bone-rs trigger paste      # re-paste the last transcript
+grunt-bone-rs trigger grunt      # start/stop a Grunt capture
+grunt-bone-rs install-shortcuts  # COSMIC: bind the hotkeys to those triggers
 ```
+
+On native Wayland, where `global-hotkey` cannot reliably grab a key
+release, bind your desktop environment's own global shortcuts (COSMIC,
+GNOME, …) to the `trigger` subcommands above.
+
+### First run on COSMIC
+
+```sh
+./install-user.sh              # binary + icon + .desktop + session autostart
+grunt-bone-rs install-shortcuts  # F8, F9 and Shift+Alt+Z, from your config
+# press F8 and talk
+```
+
+`install-shortcuts` merges the three bindings into COSMIC's own
+`~/.config/cosmic/…Shortcuts/v1/custom` file, using the configured hotkeys
+and the path of the running binary. It backs the file up to `custom.bak`,
+never touches a key you already bound to something else, and prints the plan
+first (`--dry-run` to stop there, `--yes` to skip the prompt, `--uninstall`
+to remove only its own entries). On any other desktop it prints the three
+commands to bind by hand. `install-user.sh --no-autostart` skips the
+autostart entry, which is otherwise written to
+`~/.config/autostart/grunt-bone-rs.desktop`.
 
 `--gpu` and `--cpu` are global flags and may appear before or after the
 subcommand. A binary built with the `gpu` feature prefers CUDA by
@@ -120,7 +187,9 @@ CI builds and audits the CPU artifact on Ubuntu 22.04, then downloads and runs
 that exact artifact on Ubuntu 24.04; releases wait for both jobs. A stable tag
 named `vMAJOR.MINOR.PATCH` triggers `.github/workflows/release.yml` only when it
 exactly matches the package version in `Cargo.toml`. The release contains a
-portable Linux tarball with `install-user.sh`, a Debian/Ubuntu/Pop!_OS `.deb`,
+portable Linux tarball with `install-user.sh` (which also writes the
+`~/.config/autostart` entry unless `--no-autostart` is passed, so the daemon is
+running when a `trigger` shortcut fires), a Debian/Ubuntu/Pop!_OS `.deb`,
 Windows and experimental CUDA bundles, plus `SHA256SUMS`. Public repositories
 also receive GitHub build-provenance attestations. The workflow creates a draft,
 uploads every asset and publishes only after all build and compatibility gates
@@ -149,14 +218,21 @@ mode = "push_to_talk"          # or "toggle"
 hotkey_paste_last = "shift+alt+Z"
 hotkey_grunt = "F9"              # hold to capture a voice note (Grunt)
 clipboard_only = false         # true: only copy, never send a paste keystroke
-voice_commands = true          # act on trailing "press enter" / "cancella tutto"
+voice_commands = true          # act on trailing "press enter" / "new line" / …
+remove_fillers = true          # drop "ehm", "um" and comma-fenced verbal tics
+collapse_repeats = true        # "the the file" → "the file"
+self_correction = false        # opt-in: "Tuesday, I mean Wednesday" → "Wednesday"
+auto_stop_silence_ms = 0       # e.g. 1500: end the take after 1.5 s of silence (0 = off)
 audio_cues = true              # beep on recording start / stop / cancel
 stationary_noise_reduction = false # opt-in: reduce steady hiss by 9 dB before STT
 input_device = ""              # exact microphone name; empty = system default
+streaming_commit = false       # opt-in: transcribe a long take while still recording
+terminal_apps = []             # extra app_ids that want Ctrl+Shift+V (COSMIC only)
 
 [dictionary]                   # spoken → written, word-boundary, case-insensitive
 "gpu" = "GPU"
 "visual studio code" = "VS Code"
+"my signature" = "Dio\nPop!_OS"  # \n expands to a line break (snippet)
 ```
 
 Every way of changing settings applies live: the tray-menu toggles and
@@ -173,11 +249,14 @@ sudo apt install libgtk-3-dev libayatana-appindicator3-dev \
 ```
 
 ```sh
+```sh
 cargo build --release                        # full build (with GPUI settings UI)
 cargo build --release --no-default-features  # headless-only, much faster build
-cargo build --release --features gpu         # ONNX Runtime CUDA + CPU fallback
-cargo build --release --features whisper-vulkan # experimental Whisper benchmark build
+cargo build --release --features parakeet-vulkan # GPU (Vulkan EP, cross-vendor) — primary GPU build
+cargo build --release --features gpu         # ONNX Runtime CUDA (NVIDIA) + CPU fallback
+cargo build --release --features whisper-vulkan  # experimental Whisper benchmark build
 scripts/audit-linux-release.sh                   # audit the CPU release artifact
+```
 ```
 
 The CUDA build uses the `ort` crate through `transcribe-rs`; it does not
@@ -186,6 +265,39 @@ execution provider still needs a compatible NVIDIA driver, CUDA and
 cuDNN runtime on the target machine. If provider registration or model
 loading fails, the application logs the reason and reloads Parakeet on
 CPU.
+
+The `parakeet-vulkan` feature is the primary GPU build **to build
+yourself** — it is deliberately not among the published artifacts. It
+needs a checkout of onnx-vulkan-rs with ONNX Runtime 1.27.1 fetched and
+the Vulkan EP plugin compiled (`~/onnx-vulkan-rs`, overridable with
+`ONNX_VULKAN`), which the release workflow has no reproducible way to
+provide; promising a binary CI cannot rebuild from this repository alone
+would be worse than shipping none. The GPU bundles in a release are the
+CUDA ones (`--features gpu`), and they are marked experimental.
+
+Built locally, it accelerates the Parakeet encoder on a
+**cross-vendor** Vulkan execution-provider
+plugin (onnx-vulkan-rs) instead of CUDA, so it works on NVIDIA *and*
+AMD discrete GPUs. Only the encoder session moves to the Vulkan EP;
+the preprocessor and decoder stay on CPU. Build it with
+`./build-parakeet-vulkan.sh` (Linux) or `build-parakeet-vulkan.bat`
+(Windows): each copies `libonnxruntime.so`/`onnxruntime.dll` plus the
+Vulkan EP plugin (`libonnxruntime_ep_vulkan.so` /
+`onnxruntime_ep_vulkan.dll`) next to the binary, and `main.rs`
+auto-discovers `ORT_DYLIB_PATH` at startup — no env var or CLI flag
+needed. `gpu.rs` accepts only *discrete* Vulkan devices and skips
+integrated GPUs; any plugin-load failure falls back to CPU.
+
+Native Windows 11 verification on the RTX 4070 (Vulkan 1.3.280),
+same release binary and int8 model, 15-sample suite (221 s of audio):
+
+| Backend | Mean WER | Mean RTF | Speedup |
+|---|---:|---:|---:|
+| CPU | 7.71% | 0.0666 | 1× |
+| Vulkan | 7.46% | 0.0214 | ~3.05× |
+
+WER differences are within FP GPU↔CPU non-determinism in the int8
+encoder, not a regression.
 
 To compare the same release binary and model on both providers:
 
@@ -238,18 +350,28 @@ The `runtime/` directory is git-ignored. CI artifacts include the ONNX
 Runtime provider DLLs but do not redistribute the NVIDIA CUDA Toolkit
 or cuDNN; install compatible NVIDIA runtimes on the target.
 
-CI currently publishes two choices for each supported OS: `cpu` and the
-experimental Parakeet `gpu`/CUDA variant. `whisper-vulkan` remains a benchmark
-feature used explicitly with `bench --whisper`; it is not selected by the
-daemon and is not a release artifact. This avoids advertising an automatic
-model download or runtime path that the current application does not use.
+CI currently publishes two choices for each supported OS: the `cpu`
+build and the Parakeet `gpu`/CUDA variant. The `parakeet-vulkan` GPU
+build is the primary GPU path for local builds (`build-parakeet-vulkan.sh`
+/ `build-parakeet-vulkan.bat`) but is not yet a published release
+artifact; `whisper-vulkan` remains a benchmark feature used explicitly
+with `bench --whisper`, never selected by the daemon and never shipped.
+This avoids advertising an automatic model download or runtime path that
+the current application does not use.
 
 ## Platform notes
 
 - **Linux**: hotkey + paste need X11 (or XWayland). On native Wayland
-  the daemon falls back to clipboard-only delivery. The tray needs a
-  StatusNotifier host. Under WSLg the settings UI forces the X11
-  backend automatically.
+  the daemon tries text injection through enigo's Wayland virtual-keyboard
+  protocol and otherwise falls back to clipboard-only delivery
+  (`wl-clipboard` required); global hotkeys are not grabbable on
+  Wayland, so bind the desktop's own shortcuts to the `trigger`
+  subcommands. The tray needs a StatusNotifier host. Audio capture
+  prefers the PulseAudio host (served by PipeWire/WirePlumber) over
+  ALSA to avoid cpal's mmap white-noise distortion on PipeWire; it
+  handles 32-bit integer input natively and discards the first ~300 ms
+  of each stream to keep the PipeWire open transient out of the audio.
+  Under WSLg the settings UI forces the X11 backend automatically.
 - **macOS**: grant *Microphone* and *Accessibility* permissions
   (accessibility is required for the synthetic Cmd+V).
 - **Windows**: WASAPI capture + Ctrl+V injection. CPU builds need no GPU
@@ -257,8 +379,10 @@ model download or runtime path that the current application does not use.
   runtime DLLs. Release builds run without a console window; building
   requires `fxc.exe` from the Windows SDK on `PATH` (used by GPUI to
   compile shaders).
-- Developed and tested on Linux (WSL2); the Parakeet CUDA build,
-  explicit CPU fallback and benchmark were also tested natively on
+- Developed and tested on native Linux (Pop!_OS 24.04, COSMIC Wayland,
+  RTX 4070): the Parakeet Vulkan and CUDA builds, explicit CPU fallback,
+  PulseAudio/PipeWire audio path and benchmark were all exercised on
+  this host; the Vulkan and CUDA builds were also verified natively on
   Windows 11 with an RTX 4070. The remaining macOS paths use
   cross-platform crates (cpal, global-hotkey, tray-icon, enigo, gpui)
   but have not been exercised on native hardware yet.

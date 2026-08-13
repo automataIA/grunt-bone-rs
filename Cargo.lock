@@ -3266,10 +3266,12 @@ dependencies = [
  "gpui-component",
  "hound",
  "libloading 0.8.9",
+ "memfd",
  "ort",
  "realfft",
  "rubato",
  "rust-embed",
+ "rust-i18n",
  "serde",
  "sha2 0.11.0",
  "tao",
@@ -3280,6 +3282,11 @@ dependencies = [
  "transcribe-rs",
  "tray-icon",
  "ureq 2.12.1",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols 0.32.13",
+ "wayland-protocols-misc",
+ "wayland-scanner",
  "windows-sys 0.52.0",
  "winreg",
  "winresource",
@@ -4450,6 +4457,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memfd"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad38eb12aea514a0466ea40a80fd8cc83637065948eb4a426e4aa46261175227"
+dependencies = [
+ "rustix 1.1.4",
+]
 
 [[package]]
 name = "memmap2"

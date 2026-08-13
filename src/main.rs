@@ -4,6 +4,7 @@
 
 mod audio;
 mod bench;
+mod cleanup;
 mod commands;
 mod config;
 mod cues;
@@ -19,10 +20,18 @@ mod grunts;
 mod grunts_list;
 mod history;
 mod inject;
+#[cfg(target_os = "linux")]
+mod inject_wayland;
 mod ipc;
+mod locale;
 mod models;
 mod noise_reduction;
+#[cfg(target_os = "linux")]
+mod shortcuts;
+mod streaming;
 mod stt;
+#[cfg(target_os = "linux")]
+mod toplevel;
 #[cfg(feature = "ui")]
 mod ui;
 
@@ -30,6 +39,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+
+// Interface strings, `locales/app.yml`. English is the fallback, so a key
+// with no translation for the current language still renders.
+rust_i18n::i18n!("locales", fallback = "en");
 
 #[derive(Parser)]
 #[command(
@@ -92,6 +105,11 @@ enum Command {
         /// Validate every WAV/TXT pair without loading the speech model
         #[arg(long)]
         validate_only: bool,
+        /// Transcribe each sample the way `streaming_commit` does — cut at
+        /// the pauses, transcribe the pieces, join them — to measure what
+        /// the split costs in WER
+        #[arg(long)]
+        streaming: bool,
     },
     /// Open the settings window
     Ui {
@@ -110,6 +128,20 @@ enum Command {
     Trigger {
         /// The action to trigger: dictation, paste, grunt
         action: String,
+    },
+    /// Bind the configured hotkeys to `trigger` commands in COSMIC's
+    /// custom-shortcut file (Wayland has no global-hotkey API)
+    #[cfg(target_os = "linux")]
+    InstallShortcuts {
+        /// Print what would change and leave the file untouched
+        #[arg(long)]
+        dry_run: bool,
+        /// Do not ask for confirmation
+        #[arg(long, short)]
+        yes: bool,
+        /// Remove the grunt-bone bindings instead of adding them
+        #[arg(long)]
+        uninstall: bool,
     },
 }
 
@@ -137,6 +169,7 @@ fn attach_parent_console() {}
 
 fn main() -> Result<()> {
     attach_parent_console();
+    locale::init();
 
     // Build Parakeet-Vulkan (load-dynamic): fai trovare la libonnxruntime
     // accanto all'eseguibile anche senza ORT_DYLIB_PATH né CWD giusta.
@@ -200,12 +233,14 @@ fn main() -> Result<()> {
             whisper,
             moonshine,
             validate_only,
+            streaming,
         }) => bench::run(
             &dir,
             whisper.as_deref(),
             moonshine.as_deref(),
             acceleration,
             validate_only,
+            streaming,
         ),
         Some(Command::Ui {
             grunt,
@@ -221,7 +256,19 @@ fn main() -> Result<()> {
             };
             ipc::send_trigger(cmd)
         }
+        #[cfg(target_os = "linux")]
+        Some(Command::InstallShortcuts {
+            dry_run,
+            yes,
+            uninstall,
+        }) => shortcuts::run(dry_run, yes, uninstall),
         None => {
+            // Launching twice (two clicks in the launcher) used to leave two
+            // daemons fighting over the IPC socket and the tray item.
+            if ipc::daemon_running() {
+                tracing::info!("a grunt-bone daemon is already running: nothing to do");
+                return Ok(());
+            }
             let (config, first_run) = config::load_or_init()?;
             daemon::run(config, first_run, acceleration)
         }

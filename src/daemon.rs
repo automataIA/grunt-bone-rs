@@ -1,13 +1,14 @@
 use std::borrow::Cow;
 use std::io::Write;
 use std::process::{Child, ChildStdin, Command as ProcessCommand, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use global_hotkey::hotkey::{Code, HotKey};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use rust_i18n::t;
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoop};
 use tracing::{error, info, warn};
@@ -23,6 +24,8 @@ use crate::stt::{Transcriber, Transcription};
 
 /// How often the event loop polls the hotkey/menu channels.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// How often the heartbeat looks for work to do when there is none.
+const IDLE_TICK: Duration = Duration::from_millis(500);
 /// A press shorter than this is a "tap": it locks hands-free dictation
 /// instead of stopping (Wispr Flow-style lock).
 const TAP_THRESHOLD: Duration = Duration::from_millis(400);
@@ -33,10 +36,23 @@ const GRUNT_PARTIAL_EVERY: Duration = Duration::from_millis(1500);
 /// whole take gets linearly slower, and a note this long is edited at
 /// the end anyway.
 const GRUNT_LIVE_MAX_SECS: f32 = 60.0;
+/// How often a dictation in progress is examined for a place to cut.
+const COMMIT_EVERY: Duration = Duration::from_secs(2);
+/// Streaming only starts once a take is this long: a short one is
+/// transcribed in a single pass faster than it could be split.
+const STREAMING_MIN_TAKE: Duration = Duration::from_secs(6);
+/// The microphone stays open this long after a stop is requested, so the
+/// words said while reaching for the key still make it into the take.
+const STOP_HOLD: Duration = Duration::from_secs(1);
 
 /// Messages handled by the STT worker thread.
 enum WorkerMsg {
     Transcribe(Vec<f32>),
+    /// A finished slice of a dictation still being recorded: transcribed
+    /// now and kept as the prefix of the next `Transcribe`.
+    Commit(Vec<f32>),
+    /// The dictation those commits belonged to was cancelled.
+    DiscardCommits,
     PasteLast,
     /// Live re-transcription of the audio captured so far; the text goes
     /// to the capture window as a `partial` line.
@@ -130,10 +146,15 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     let clipboard_only = Arc::new(AtomicBool::new(config.clipboard_only));
     let audio_cues = Arc::new(AtomicBool::new(config.audio_cues));
     let stationary_noise_reduction = Arc::new(AtomicBool::new(config.stationary_noise_reduction));
+    let auto_stop_ms = Arc::new(AtomicU32::new(config.auto_stop_silence_ms));
+    let streaming_commit = Arc::new(AtomicBool::new(config.streaming_commit));
     let input_device = Arc::new(Mutex::new(config.input_device.clone()));
     // Personal dictionary, shared with the worker and hot-reloaded.
     let dictionary = Arc::new(Mutex::new(config.dictionary.clone()));
+    // Transcript cleanup passes, likewise shared and hot-reloaded.
+    let cleanup_options = Arc::new(Mutex::new(config.cleanup_options()));
     let detected_inject = inject::detect_mode();
+    inject::set_terminal_apps(config.terminal_apps.clone());
 
     // On the very first run open the settings window so the user sees
     // the shortcuts and options without hunting for the tray icon.
@@ -155,6 +176,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     let worker_processing = Arc::clone(&processing);
     let worker_grunt_pipe = Arc::clone(&grunt_pipe);
     let worker_dict = Arc::clone(&dictionary);
+    let worker_cleanup = Arc::clone(&cleanup_options);
     let worker_noise_reduction = Arc::clone(&stationary_noise_reduction);
     std::thread::spawn(move || {
         let mut transcriber = match Transcriber::load_best(acceleration) {
@@ -166,8 +188,16 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         };
         info!("transcriber ready");
         let mut last_transcript = String::new();
-        // Personal dictionary pass over a fresh transcript.
-        let fix = |text: &str| commands::apply_dictionary(text, &worker_dict.lock().unwrap());
+        // Transcript of the slices already committed by the dictation
+        // currently being recorded; empty outside streaming mode.
+        let mut committed = String::new();
+        // Everything a fresh transcript goes through before it is used:
+        // disfluency cleanup on the raw ASR text, then the personal
+        // dictionary (whose replacements must survive the cleanup).
+        let polish = |text: &str| {
+            let cleaned = crate::cleanup::apply(text, *worker_cleanup.lock().unwrap());
+            commands::apply_dictionary(&cleaned, &worker_dict.lock().unwrap())
+        };
         let inject_mode = |clip: &AtomicBool| {
             if clip.load(Ordering::Relaxed) {
                 InjectMode::ClipboardOnly
@@ -200,7 +230,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                         ) {
                             Ok(result) => grunt_send(
                                 &worker_grunt_pipe,
-                                &format!("partial {}", escape_line(&fix(&result.text))),
+                                &format!("partial {}", escape_line(&polish(&result.text))),
                             ),
                             Err(e) => error!("partial transcription failed: {e:#}"),
                         }
@@ -218,7 +248,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                                     "grunt transcribed"
                                 );
                                 let _ =
-                                    writeln!(stdin, "final {}", escape_line(&fix(&result.text)));
+                                    writeln!(stdin, "final {}", escape_line(&polish(&result.text)));
                                 let _ = stdin.flush();
                             }
                             Err(e) => {
@@ -230,45 +260,75 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                         // stdin drops here; the capture window ignores
                         // EOF once it has the final text.
                     }
-                    WorkerMsg::Transcribe(samples) => {
+                    WorkerMsg::Commit(samples) => {
                         match transcribe_microphone_audio(
                             &mut transcriber,
                             &samples,
                             worker_noise_reduction.load(Ordering::Relaxed),
                         ) {
                             Ok(result) => {
-                                info!(
-                                    rtf = format!("{:.3}", result.rtf()),
-                                    text = result.text,
-                                    "transcribed"
-                                );
-                                let fixed = fix(&result.text);
-                                let (text, action) = if worker_voice.load(Ordering::Relaxed) {
-                                    commands::extract(&fixed)
-                                } else {
-                                    (fixed, commands::PostAction::None)
-                                };
-                                if action == commands::PostAction::Discard {
-                                    info!("voice command: dictation discarded");
-                                } else {
-                                    if !text.is_empty() {
-                                        last_transcript = text.clone();
-                                        // Best-effort dictation history.
-                                        if let Err(e) = crate::history::add(&text) {
-                                            warn!("cannot save history: {e:#}");
-                                        }
-                                    }
-                                    if let Err(e) = inject::inject(&text, inject_mode(&worker_clip))
-                                    {
-                                        error!("text injection failed: {e:#}");
-                                    } else if action == commands::PostAction::PressEnter
-                                        && let Err(e) = inject::press_enter()
-                                    {
-                                        error!("press enter failed: {e:#}");
-                                    }
+                                info!(text = result.text, "committed while recording");
+                                committed = crate::streaming::join(&committed, &result.text);
+                            }
+                            // The audio is gone either way; the take just
+                            // falls back to being transcribed in one pass.
+                            Err(e) => error!("commit transcription failed: {e:#}"),
+                        }
+                    }
+                    WorkerMsg::DiscardCommits => committed.clear(),
+                    WorkerMsg::Transcribe(samples) => {
+                        // The tail can be shorter than one inference is
+                        // worth (or empty) when everything was already
+                        // committed; the take is then the prefix alone.
+                        let tail = if samples.len() > audio_min_samples() {
+                            match transcribe_microphone_audio(
+                                &mut transcriber,
+                                &samples,
+                                worker_noise_reduction.load(Ordering::Relaxed),
+                            ) {
+                                Ok(result) => {
+                                    info!(
+                                        rtf = format!("{:.3}", result.rtf()),
+                                        text = result.text,
+                                        "transcribed"
+                                    );
+                                    result.text
+                                }
+                                Err(e) => {
+                                    error!("transcription failed: {e:#}");
+                                    String::new()
                                 }
                             }
-                            Err(e) => error!("transcription failed: {e:#}"),
+                        } else {
+                            String::new()
+                        };
+                        let whole = crate::streaming::join(&committed, &tail);
+                        committed.clear();
+                        if !whole.is_empty() {
+                            let fixed = polish(&whole);
+                            let (text, action) = if worker_voice.load(Ordering::Relaxed) {
+                                commands::extract(&fixed)
+                            } else {
+                                (fixed, commands::PostAction::None)
+                            };
+                            if action == commands::PostAction::Discard {
+                                info!("voice command: dictation discarded");
+                            } else {
+                                if !text.is_empty() {
+                                    last_transcript = text.clone();
+                                    // Best-effort dictation history.
+                                    if let Err(e) = crate::history::add(&text) {
+                                        warn!("cannot save history: {e:#}");
+                                    }
+                                }
+                                if let Err(e) = inject::inject(&text, inject_mode(&worker_clip)) {
+                                    error!("text injection failed: {e:#}");
+                                } else if action == commands::PostAction::PressEnter
+                                    && let Err(e) = inject::press_enter()
+                                {
+                                    error!("press enter failed: {e:#}");
+                                }
+                            }
                         }
                         worker_processing.store(false, Ordering::Relaxed);
                     }
@@ -335,20 +395,22 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     // Tray menu (the tray icon itself is created once the loop starts,
     // as required on Linux/macOS). Option toggles apply immediately and
     // are persisted to the config file.
-    let pause_item = CheckMenuItem::new("Pause dictation", true, false, None);
-    let paste_item = MenuItem::new("Paste last transcript", true, None);
-    let history_item = MenuItem::new("History…", true, None);
-    let grunts_item = MenuItem::new("My Grunts…", true, None);
-    let voice_item = CheckMenuItem::new("Voice commands", true, config.voice_commands, None);
+    let pause_item = CheckMenuItem::new(t!("tray.pause"), true, false, None);
+    let paste_item = MenuItem::new(t!("tray.paste_last"), true, None);
+    let history_item = MenuItem::new(t!("tray.history"), true, None);
+    let grunts_item = MenuItem::new(t!("tray.grunts"), true, None);
+    let voice_item =
+        CheckMenuItem::new(t!("tray.voice_commands"), true, config.voice_commands, None);
     let toggle_item = CheckMenuItem::new(
-        "Toggle mode (press to start/stop)",
+        t!("tray.toggle_mode"),
         true,
         config.mode == DictationMode::Toggle,
         None,
     );
-    let clip_item = CheckMenuItem::new("Clipboard only", true, config.clipboard_only, None);
-    let settings_item = MenuItem::new("Settings…", true, None);
-    let quit_item = MenuItem::new("Quit", true, None);
+    let clip_item =
+        CheckMenuItem::new(t!("tray.clipboard_only"), true, config.clipboard_only, None);
+    let settings_item = MenuItem::new(t!("tray.settings"), true, None);
+    let quit_item = MenuItem::new(t!("tray.quit"), true, None);
     let menu = Menu::new();
     menu.append_items(&[
         &pause_item,
@@ -384,6 +446,12 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         processing: Arc::clone(&processing),
         cues: Arc::clone(&audio_cues),
         input_device: Arc::clone(&input_device),
+        auto_stop_ms: Arc::clone(&auto_stop_ms),
+        silence: SilenceWatch::new(0, Instant::now()),
+        streaming: Arc::clone(&streaming_commit),
+        committed: 0,
+        last_commit_check: Instant::now(),
+        stop_at: None,
     };
     let mut grunt = GruntCapture {
         recorder: None,
@@ -395,6 +463,8 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         processing: Arc::clone(&processing),
         cues: Arc::clone(&audio_cues),
         input_device: Arc::clone(&input_device),
+        auto_stop_ms: Arc::clone(&auto_stop_ms),
+        silence: SilenceWatch::new(0, Instant::now()),
     };
 
     let (ipc_tx, ipc_rx) = std::sync::mpsc::channel();
@@ -407,6 +477,27 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         if let Err(e) = crate::ipc::start_listener(ipc_tx, waker) {
             warn!("failed to start ipc listener: {e}");
         }
+    }
+
+    // The loop below does not run on its own: measured on cosmic-comp, tao's
+    // `ControlFlow::WaitUntil` never fires without an incoming event, so
+    // everything the body defers — the stop hold, auto-stop on silence,
+    // streaming commits, clearing the tray badge when the worker is done —
+    // would wait for the next keystroke instead. Wake it from here while
+    // there is something in flight.
+    let ticking = Arc::new(AtomicBool::new(false));
+    {
+        let proxy = event_loop.create_proxy();
+        let ticking = Arc::clone(&ticking);
+        std::thread::spawn(move || {
+            loop {
+                let active = ticking.load(Ordering::Relaxed);
+                std::thread::sleep(if active { POLL_INTERVAL } else { IDLE_TICK });
+                if active && proxy.send_event(()).is_err() {
+                    break; // the event loop is gone: so is the daemon
+                }
+            }
+        });
     }
 
     event_loop.run(move |event, _, control_flow| {
@@ -447,6 +538,32 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                     Err(e) => warn!("audio snapshot failed: {e:#}"),
                 }
             }
+        }
+
+        // Transcribe what is already finished of a long dictation, so the
+        // stop only has to wait for the tail.
+        dictation.commit_ready_audio(Instant::now(), &worker_tx);
+
+        // Close a take whose stop hold has run out.
+        dictation.finish_pending(Instant::now(), &ui, &worker_tx);
+
+        // Auto-stop: close a hands-free take once it ends in silence.
+        // A held key still decides for itself, so only hands-free and
+        // toggle takes (every Wayland trigger is one) are watched.
+        let now = Instant::now();
+        if let Some(level) = dictation.recorder.as_ref().map(Recorder::level)
+            && (dictation.hands_free || mode == DictationMode::Toggle)
+            && dictation.silence.poll(level, now)
+        {
+            info!("auto-stop: dictation ended on silence");
+            dictation.finish(&ui, &worker_tx);
+        }
+        if let Some(level) = grunt.recorder.as_ref().map(Recorder::level)
+            && (grunt.hands_free || mode == DictationMode::Toggle)
+            && grunt.silence.poll(level, now)
+        {
+            info!("auto-stop: grunt ended on silence");
+            grunt.finish(&ui, &worker_tx);
         }
 
         // Hot-reload the config when the file changes (settings Save).
@@ -521,8 +638,11 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                             audio_cues.store(new.audio_cues, Ordering::Relaxed);
                             stationary_noise_reduction
                                 .store(new.stationary_noise_reduction, Ordering::Relaxed);
+                            auto_stop_ms.store(new.auto_stop_silence_ms, Ordering::Relaxed);
+                            streaming_commit.store(new.streaming_commit, Ordering::Relaxed);
                             *input_device.lock().unwrap() = new.input_device.clone();
                             *dictionary.lock().unwrap() = new.dictionary.clone();
+                            *cleanup_options.lock().unwrap() = new.cleanup_options();
                             info!(
                                 hotkey = new.hotkey,
                                 grunt = new.hotkey_grunt,
@@ -564,6 +684,9 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                     tracing::info!("IPC trigger: dictation");
                     if !dictation.recording() {
                         dictation.start(&ui);
+                        // No key is held: a desktop shortcut delivers the
+                        // press only, so the take is hands-free by nature.
+                        dictation.hands_free = dictation.recording();
                     } else {
                         dictation.finish(&ui, &worker_tx);
                     }
@@ -578,6 +701,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                     tracing::info!("IPC trigger: grunt");
                     if !grunt.recording() {
                         grunt.start(&ui);
+                        grunt.hands_free = grunt.recording();
                     } else {
                         grunt.finish(&ui, &worker_tx);
                     }
@@ -596,7 +720,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             if hk_event.id == esc_hotkey.id() {
                 if hk_event.state == HotKeyState::Pressed {
                     if dictation.recording() {
-                        dictation.cancel(&ui);
+                        dictation.cancel(&ui, &worker_tx);
                         info!("dictation cancelled");
                     } else if grunt.recording() {
                         grunt.cancel(&ui);
@@ -692,7 +816,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                 // Drop an in-flight recording when pausing.
                 if pause_item.is_checked() {
                     if dictation.recording() {
-                        dictation.cancel(&ui);
+                        dictation.cancel(&ui, &worker_tx);
                     }
                     if grunt.recording() {
                         grunt.cancel(&ui);
@@ -721,6 +845,14 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                 info!(clipboard_only = on, "clipboard-only toggled");
             }
         }
+
+        // Keep the heartbeat running only while the body still has deferred
+        // work: a capture in progress, a stop waiting out its hold, or a
+        // transcription whose end has to clear the tray badge.
+        ticking.store(
+            dictation.recording() || grunt.recording() || processing.load(Ordering::Relaxed),
+            Ordering::Relaxed,
+        );
     });
 }
 
@@ -733,8 +865,9 @@ fn persist(apply: impl FnOnce(&mut Config)) {
 
 #[cfg(test)]
 mod tests {
-    use super::prepare_microphone_audio;
+    use super::{AUTO_STOP_MIN_MS, SilenceWatch, prepare_microphone_audio};
     use std::borrow::Cow;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn noise_reduction_failure_falls_back_to_original_audio() {
@@ -742,6 +875,59 @@ mod tests {
         let prepared = prepare_microphone_audio(&samples, true);
         assert!(matches!(prepared, Cow::Borrowed(_)));
         assert_eq!(prepared.as_ptr(), samples.as_ptr());
+    }
+
+    #[test]
+    fn auto_stop_is_off_by_default_and_below_the_floor() {
+        let now = Instant::now();
+        for configured in [0, AUTO_STOP_MIN_MS - 1] {
+            let mut watch = SilenceWatch::new(configured, now);
+            assert!(!watch.poll(0.5, now));
+            assert!(!watch.poll(0.0, now + Duration::from_secs(60)));
+        }
+    }
+
+    #[test]
+    fn auto_stop_fires_only_after_speech_then_silence() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1500, now);
+        // Silence from the start (muted mic) never closes the take.
+        assert!(!watch.poll(0.0, now + Duration::from_secs(10)));
+        // Speech arms it, and only the configured tail closes it.
+        assert!(!watch.poll(0.4, now + Duration::from_secs(11)));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(12_400)));
+        assert!(watch.poll(0.0, now + Duration::from_millis(12_500)));
+    }
+
+    #[test]
+    fn a_pause_inside_speech_restarts_the_tail() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        assert!(!watch.poll(0.4, now));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(900)));
+        assert!(!watch.poll(0.4, now + Duration::from_millis(950)));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(1900)));
+        assert!(watch.poll(0.0, now + Duration::from_millis(1950)));
+    }
+
+    #[test]
+    fn quiet_room_noise_under_a_loud_take_counts_as_silence() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        assert!(!watch.poll(0.5, now)); // speech peak
+        // 2% of the peak is noise, not voice, even though it is audible.
+        assert!(watch.poll(0.01, now + Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn a_take_quieter_than_the_floor_never_auto_stops() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        // Nothing here clears VOICE_FLOOR, so the watchdog stays disarmed
+        // rather than cutting a take on a barely-audible input: the cost
+        // of the absolute floor is a missed auto-stop, never a lost take.
+        assert!(!watch.poll(0.008, now));
+        assert!(!watch.poll(0.001, now + Duration::from_secs(5)));
     }
 }
 
@@ -762,6 +948,17 @@ struct Dictation {
     cues: Arc<AtomicBool>,
     /// Exact configured CPAL device name; empty means system default.
     input_device: Arc<Mutex<String>>,
+    /// Silence tail that ends a hands-free take (live-reloaded, 0 = off).
+    auto_stop_ms: Arc<AtomicU32>,
+    silence: SilenceWatch,
+    /// Transcribe finished slices while still recording (live-reloaded).
+    streaming: Arc<AtomicBool>,
+    /// How much of the take the worker already has, in 16 kHz samples.
+    committed: usize,
+    /// When the recording was last examined for a place to cut.
+    last_commit_check: Instant,
+    /// When a requested stop actually closes the take, [`STOP_HOLD`] later.
+    stop_at: Option<Instant>,
 }
 
 impl Dictation {
@@ -782,6 +979,11 @@ impl Dictation {
                 self.recorder = Some(r);
                 self.started = Instant::now();
                 self.hands_free = false;
+                self.silence =
+                    SilenceWatch::new(self.auto_stop_ms.load(Ordering::Relaxed), self.started);
+                self.committed = 0;
+                self.last_commit_check = self.started;
+                self.stop_at = None;
                 self.cue(Cue::Start);
                 // Escape is only grabbed while dictating.
                 if let Err(e) = ui.hotkeys.register(ui.esc) {
@@ -792,7 +994,24 @@ impl Dictation {
         }
     }
 
-    fn finish(&mut self, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
+    /// Ask for the take to end. The microphone stays open for [`STOP_HOLD`]
+    /// first: the words spoken while reaching for the key are part of the
+    /// dictation, and reaching for it takes about that long.
+    fn finish(&mut self, _ui: &UiCtx, _worker_tx: &mpsc::Sender<WorkerMsg>) {
+        if self.recorder.is_some() && self.stop_at.is_none() {
+            self.stop_at = Some(Instant::now() + STOP_HOLD);
+        }
+    }
+
+    /// Close the take once the hold has elapsed. Called from the poll loop.
+    fn finish_pending(&mut self, now: Instant, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        if self.stop_at.is_some_and(|at| now >= at) {
+            self.stop_now(ui, worker_tx);
+        }
+    }
+
+    fn stop_now(&mut self, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        self.stop_at = None;
         let Some(r) = self.recorder.take() else {
             return;
         };
@@ -800,18 +1019,69 @@ impl Dictation {
         self.cue(Cue::Stop);
         match r.stop() {
             Ok(samples) if samples.len() > audio_min_samples() => {
+                // Only what has not been committed yet is left to do.
+                let tail = samples.get(self.committed..).unwrap_or(&[]).to_vec();
+                self.committed = 0;
                 self.processing.store(true, Ordering::Relaxed);
-                let _ = worker_tx.send(WorkerMsg::Transcribe(samples));
+                let _ = worker_tx.send(WorkerMsg::Transcribe(tail));
             }
-            Ok(_) => info!("recording too short, ignored"),
-            Err(e) => error!("cannot finish recording: {e:#}"),
+            Ok(_) => {
+                info!("recording too short, ignored");
+                self.discard_commits(worker_tx);
+            }
+            Err(e) => {
+                error!("cannot finish recording: {e:#}");
+                self.discard_commits(worker_tx);
+            }
         }
     }
 
-    fn cancel(&mut self, ui: &UiCtx) {
+    fn cancel(&mut self, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        self.stop_at = None;
         self.recorder = None; // drop the stream, discard audio
         let _ = ui.hotkeys.unregister(ui.esc);
+        self.discard_commits(worker_tx);
         self.cue(Cue::Cancel);
+    }
+
+    /// Throw away the text of a take that will never be pasted, so it
+    /// cannot resurface as the prefix of the next one.
+    fn discard_commits(&mut self, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        if self.committed > 0 {
+            self.committed = 0;
+            let _ = worker_tx.send(WorkerMsg::DiscardCommits);
+        }
+    }
+
+    /// Send the finished part of a long take to the worker while the rest
+    /// is still being recorded, so only the tail is left at stop.
+    fn commit_ready_audio(&mut self, now: Instant, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        if !self.streaming.load(Ordering::Relaxed)
+            || now.duration_since(self.last_commit_check) < COMMIT_EVERY
+        {
+            return;
+        }
+        self.last_commit_check = now;
+        // Under this, one pass at stop is already fast enough that
+        // splitting the take would only cost punctuation.
+        if now.duration_since(self.started) < STREAMING_MIN_TAKE {
+            return;
+        }
+        let Some(r) = self.recorder.as_ref() else {
+            return;
+        };
+        let samples = match r.snapshot() {
+            Ok(samples) => samples,
+            Err(e) => {
+                warn!("audio snapshot failed: {e:#}");
+                return;
+            }
+        };
+        if let Some(cut) = crate::streaming::next_cut(&samples, self.committed) {
+            let slice = samples[self.committed..cut].to_vec();
+            self.committed = cut;
+            let _ = worker_tx.send(WorkerMsg::Commit(slice));
+        }
     }
 }
 
@@ -831,6 +1101,9 @@ struct GruntCapture {
     cues: Arc<AtomicBool>,
     /// Exact configured CPAL device name; empty means system default.
     input_device: Arc<Mutex<String>>,
+    /// Silence tail that ends a hands-free take (live-reloaded, 0 = off).
+    auto_stop_ms: Arc<AtomicU32>,
+    silence: SilenceWatch,
 }
 
 impl GruntCapture {
@@ -864,6 +1137,8 @@ impl GruntCapture {
                 self.started = Instant::now();
                 self.hands_free = false;
                 self.last_partial = Instant::now();
+                self.silence =
+                    SilenceWatch::new(self.auto_stop_ms.load(Ordering::Relaxed), self.started);
                 self.cue(Cue::Start);
                 // Escape is only grabbed while dictating.
                 if let Err(e) = ui.hotkeys.register(ui.esc) {
@@ -919,6 +1194,56 @@ impl GruntCapture {
 /// Discard recordings shorter than ~250 ms — accidental taps.
 fn audio_min_samples() -> usize {
     (crate::stt::SAMPLE_RATE as usize) / 4
+}
+
+/// Shortest silence tail accepted by the auto-stop watchdog: anything
+/// quicker cuts on the pauses inside a normal sentence.
+const AUTO_STOP_MIN_MS: u32 = 500;
+/// A chunk counts as speech at this fraction of the loudest chunk so far.
+const VOICE_RATIO: f32 = 0.15;
+/// …but never below this absolute RMS, so room noise alone never arms
+/// the watchdog on a hot input gain.
+const VOICE_FLOOR: f32 = 0.01;
+
+/// Ends a hands-free recording after a silent tail.
+///
+/// Wayland gives us no key release (no `GlobalShortcuts` portal), so a
+/// dictation costs two presses; this closes it on silence instead. The
+/// speech gate is relative to the loudest chunk of the current take,
+/// because input gains differ by an order of magnitude between hosts.
+struct SilenceWatch {
+    /// Configured tail; `None` disables the watchdog entirely.
+    after: Option<Duration>,
+    peak: f32,
+    /// Set once the take contains speech: a recording that never had any
+    /// must not close itself (muted or missing microphone).
+    voice_seen: bool,
+    last_voice: Instant,
+}
+
+impl SilenceWatch {
+    fn new(after_ms: u32, now: Instant) -> Self {
+        Self {
+            after: (after_ms >= AUTO_STOP_MIN_MS).then(|| Duration::from_millis(after_ms.into())),
+            peak: 0.0,
+            voice_seen: false,
+            last_voice: now,
+        }
+    }
+
+    /// True when the recording should stop now.
+    fn poll(&mut self, level: f32, now: Instant) -> bool {
+        let Some(after) = self.after else {
+            return false;
+        };
+        self.peak = self.peak.max(level);
+        if level >= (self.peak * VOICE_RATIO).max(VOICE_FLOOR) {
+            self.voice_seen = true;
+            self.last_voice = now;
+            return false;
+        }
+        self.voice_seen && now.duration_since(self.last_voice) >= after
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -48,6 +48,20 @@ pub fn send_trigger(cmd: IpcCommand) -> Result<()> {
     Ok(())
 }
 
+/// True when another daemon is already listening on the IPC socket.
+///
+/// The check is a connect, not `path.exists()`: a daemon that was killed leaves
+/// the socket file behind, and that stale file refuses connections.
+#[cfg(unix)]
+pub fn daemon_running() -> bool {
+    socket_path().is_ok_and(|path| responds(&path))
+}
+
+#[cfg(unix)]
+fn responds(path: &std::path::Path) -> bool {
+    UnixStream::connect(path).is_ok()
+}
+
 #[cfg(unix)]
 pub fn start_listener(
     tx: std::sync::mpsc::Sender<IpcCommand>,
@@ -81,6 +95,35 @@ pub fn start_listener(
         }
     });
     Ok(())
+}
+
+#[cfg(not(unix))]
+pub fn daemon_running() -> bool {
+    false
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_socket_answers_and_stale_one_does_not() {
+        let dir = std::env::temp_dir().join(format!("grunt-ipc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("grunt-bone.sock");
+
+        assert!(!responds(&path), "missing socket must not look alive");
+
+        let listener = UnixListener::bind(&path).unwrap();
+        assert!(responds(&path), "a bound socket must look alive");
+
+        // A killed daemon leaves the file behind: it must not look alive.
+        drop(listener);
+        assert!(path.exists());
+        assert!(!responds(&path), "stale socket file must not look alive");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[cfg(not(unix))]
