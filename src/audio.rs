@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::stt::SAMPLE_RATE;
 
@@ -16,6 +16,11 @@ const CLIPPING_THRESHOLD: f32 = 0.999;
 // to the recorder or to the signal-quality diagnostics.
 const INPUT_WARMUP: Duration = Duration::from_millis(300);
 const INPUT_WARMUP_TIMEOUT: Duration = Duration::from_secs(2);
+
+// How long to keep the input stream alive after a stop, waiting for the audio
+// that is already captured but still in flight.
+const DRAIN_POLL: Duration = Duration::from_millis(5);
+const DRAIN_TIMEOUT: Duration = Duration::from_millis(250);
 
 fn input_warmup_samples(sample_rate: u32, channels: u16) -> usize {
     (sample_rate as usize * usize::from(channels)).saturating_mul(INPUT_WARMUP.as_millis() as usize)
@@ -120,6 +125,8 @@ pub struct Recorder {
     stream: cpal::Stream,
     buf: Arc<Mutex<Vec<f32>>>,
     level: Arc<AtomicU32>,
+    received_samples: Arc<AtomicUsize>,
+    started: Instant,
     device_name: String,
     sample_rate: u32,
     channels: u16,
@@ -250,6 +257,8 @@ impl Recorder {
             "microphone produced no audio during stream warm-up"
         );
         buf.lock().unwrap().clear();
+        received_samples.store(0, Ordering::Release);
+        let started = Instant::now();
         level.store(0.0_f32.to_bits(), Ordering::Relaxed);
         info!(
             discarded_ms = INPUT_WARMUP.as_millis(),
@@ -260,6 +269,8 @@ impl Recorder {
             stream,
             buf,
             level,
+            received_samples,
+            started,
             device_name,
             sample_rate,
             channels,
@@ -295,11 +306,41 @@ impl Recorder {
         resample_to_16k(&native.samples, native.sample_rate)
     }
 
+    /// Wait for the audio the device has already captured but not yet handed
+    /// to the callback.
+    ///
+    /// Dropping the stream throws that away: measured on the dev host, a 3 s
+    /// capture came back 98.7 ms short, every time — the last word of a
+    /// dictation.
+    ///
+    /// The target is wall-clock, not "the callback went quiet": PulseAudio
+    /// delivers in bursts every 70-100 ms, so a quiet gap says nothing about
+    /// what is still in flight. Wait until as many samples have arrived as the
+    /// elapsed recording time implies, then stop — usually within one burst.
+    fn drain(&self) {
+        let elapsed = self.started.elapsed();
+        let expected = (elapsed.as_secs_f64()
+            * f64::from(self.sample_rate)
+            * f64::from(self.channels)) as usize;
+        let deadline = Instant::now() + DRAIN_TIMEOUT;
+        while self.received_samples.load(Ordering::Acquire) < expected {
+            if Instant::now() >= deadline {
+                debug!(
+                    missing = expected - self.received_samples.load(Ordering::Acquire),
+                    "input stream did not deliver its tail in time"
+                );
+                return;
+            }
+            std::thread::sleep(DRAIN_POLL);
+        }
+    }
+
     /// Stop capturing and return mono audio without resampling it.
     ///
     /// This is intended for reproducible benchmark captures. Normal STT callers
     /// should use [`Self::stop`] so the model continues to receive 16 kHz audio.
     pub fn stop_native_mono(self) -> NativeAudio {
+        self.drain();
         drop(self.stream);
         let raw = std::mem::take(&mut *self.buf.lock().unwrap());
         for (channel, stats) in channel_audio_stats(&raw, self.channels)

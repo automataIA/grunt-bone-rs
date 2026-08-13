@@ -11,6 +11,11 @@
 /.venv-bench-hf/
 /bench/__pycache__/
 
+# Hidden files and directories stay local; .github (and this file) are the exceptions.
+.*
+!.github/
+!.gitignore
+
 # Local microphone diagnostics and ad-hoc recordings.
 /mio_test.wav
 /test.wav
@@ -26,6 +31,7 @@
 *.opus
 *.srt
 *.vtt
+*.md
 
-# Local assistant configuration, not project source.
-/.claude/
+
+!README.md

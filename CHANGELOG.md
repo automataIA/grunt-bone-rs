@@ -2,6 +2,325 @@
 
 ## Unreleased
 
+### Interfaccia e comandi vocali in nove lingue
+
+- `locales/app.yml` passa da 2 a **9 lingue**: alle esistenti `en` e `it` si
+  aggiungono `de`, `es`, `pt`, `fr`, `pl`, `el`, `uk`. Tutte e 79 le chiavi
+  hanno ora una voce per ogni lingua; l'inglese resta il fallback.
+- Tradotti anche i **comandi vocali** in `commands.rs`, non solo le stringhe
+  mostrate. Erano il punto che si sarebbe rotto in silenzio: l'impostazione
+  «Comandi vocali» prometteva all'utente frasi nella sua lingua, ma esistevano
+  solo le tabelle inglese e italiana, quindi un utente tedesco leggeva la
+  promessa e poi si vedeva scrivere "lösche alles" dentro al testo invece di
+  veder cancellare. Una tabella per lingua, agganciata in
+  `localized_commands()`.
+- Due test nuovi sui comandi: ogni frase tradotta viene davvero riconosciuta
+  quando la sua tabella è attiva, e ogni frase è già in forma normalizzata
+  (minuscola, senza punteggiatura) — una frase scritta con la maiuscola o con
+  un punto non verrebbe mai confrontata con successo, e il difetto sarebbe
+  invisibile fino a quando un utente non la pronuncia. L'helper `all_commands()`
+  dei test incatenava solo l'italiano ed è stato esteso a tutte le tabelle.
+- Un test nuovo su `locale.rs`: ogni lingua dichiarata risponde con parole sue.
+  Serve a distinguere «tradotto» da «ricade su inglese senza dirlo».
+- Verificato: 105 test passano, `cargo clippy -- -D warnings` e `cargo fmt
+  --check` puliti. Placeholder `%{...}` invariati in tutte le lingue, e le voci
+  `en`/`it` preesistenti sono rimaste identiche (confronto con il file di
+  partenza).
+- Non verificato: le traduzioni non sono state riviste da madrelingua, e le
+  frasi dei comandi vocali non sono state provate a voce con il modello STT —
+  il riconoscimento di una frase parlata può differire da come è scritta.
+
+### Il poll loop del daemon non girava affatto
+
+- Scoperto provando il ritardo allo stop: su cosmic-comp tao **non onora
+  `ControlFlow::WaitUntil`**. Senza un evento in arrivo il corpo del loop non
+  viene eseguito, quindi tutto ciò che il daemon rimanda al giro successivo
+  restava fermo fino al prossimo tasto premuto.
+- Sintomo osservato: la registrazione non si chiudeva più (pallino rosso
+  fisso) e il trigger successivo trascriveva e **riavviava** subito la presa —
+  nella stessa iterazione lo stop pendente scattava e poi l'IPC vedeva
+  `!recording()`. Nel log: stop chiesto alle 12:56:00, presa chiusa alle
+  12:56:43, cioè solo all'arrivo del terzo trigger.
+- Erano rotti allo stesso modo, e senza che si vedesse: `auto_stop_silence_ms`
+  (nessun poll del livello → non scattava mai), `streaming_commit` (nessun
+  controllo dei tagli) e il ritorno del badge del tray a "idle" a fine
+  trascrizione.
+- Un thread di heartbeat sveglia ora il loop con lo stesso `EventLoopProxy`
+  già usato dall'IPC: ogni `POLL_INTERVAL` finché c'è qualcosa in volo
+  (registrazione, stop in attesa, trascrizione), altrimenti si limita a
+  guardare ogni 500 ms.
+- Verificato: stop chiesto alle 13:01:50,936, presa chiusa alle 13:01:52,041
+  → 1,1 s (l'attesa più il drain), e nessun riavvio della registrazione.
+
+### Un secondo di grazia dopo lo stop
+
+- Il microfono resta aperto **1 s** dopo il secondo F8 (`STOP_HOLD` in
+  `daemon.rs`): le parole dette mentre si va a premere il tasto restano nella
+  dettatura, perché arrivare al tasto costa più o meno quel tempo.
+- `Dictation::finish()` ora segna solo `stop_at`; il poll loop chiude davvero
+  la presa con `finish_pending()`. Nessuna sleep nell'event loop, quindi tray
+  e hotkey restano vivi durante l'attesa.
+- Durante l'attesa: Esc annulla comunque (l'hotkey si sgancia solo alla
+  chiusura vera), un secondo F8 non fa nulla e non allunga l'attesa, il beep
+  di stop suona alla chiusura vera e non finisce dentro l'audio.
+- Vale per dettatura e per push-to-talk; i Grunt (F9) non sono toccati.
+
+### La coda della dettatura non si perde più allo stop
+
+- Sintomo: l'ultima parola prima del secondo F8 spariva. Non era un trim
+  voluto (`audio::trim_silence` tiene 300 ms di margine e taglia solo
+  silenzio): `Recorder::stop()` faceva `drop(self.stream)` e leggeva subito il
+  buffer, buttando via l'audio che PulseAudio aveva già catturato ma non
+  ancora consegnato alla callback cpal.
+- Misurato, non stimato: tre `capture --seconds 3 --raw-48k` davano 139264
+  campioni a 48 kHz = **2,901 s**, identici al byte — **98,7 ms di coda persa,
+  sempre**.
+- `Recorder::drain()` ora tiene vivo lo stream finché sono arrivati tanti
+  campioni quanti ne implica il tempo di registrazione trascorso (tetto
+  250 ms). Il criterio è a orologio e non "la callback è diventata muta":
+  PulseAudio consegna a raffiche ogni 70-100 ms, quindi un buco non dice
+  niente su cosa sia ancora in volo — un primo tentativo con quell'euristica
+  non recuperava nulla.
+- Stessa misura dopo il fix: 147456 campioni = **3,072 s**. Il sovrappiù è la
+  granularità della raffica che supera il traguardo, ed è innocuo (è audio in
+  più, che `trim_silence` toglie). Costo allo stop: al più una raffica,
+  ~100 ms prima che parta l'inferenza.
+- Non coperto da test automatici: serve un device di cattura reale. La
+  verifica è la misura con `capture --seconds 3 --raw-48k` qui sopra.
+
+### Packaging — cosa esce dalla release, e cosa no
+
+- **Niente artifact `parakeet-vulkan`, e la documentazione ora lo dice.** Il
+  piano lasciava aperta l'alternativa "renderlo riproducibile in CI **oppure**
+  correggere la documentazione": vince la seconda.
+  `build-parakeet-vulkan.sh` ha bisogno di un checkout di `onnx-vulkan-rs` con
+  ONNX Runtime 1.27.1 scaricato e il plugin EP già compilato (`~/onnx-vulkan-rs`,
+  o `ONNX_VULKAN`), cioè di due `.so` che il workflow di release non ha modo di
+  produrre in modo riproducibile. Le release GPU restano quelle CUDA
+  (`--features gpu`, ONNX Runtime CUDA); `parakeet-vulkan` è dichiarata build
+  primaria **da compilarsi in proprio**. README aggiornato in entrambi i punti
+  in cui prometteva il contrario.
+- Il tarball ora si spiega da solo: `install-user.sh` scrive anche
+  `~/.config/autostart/grunt-bone-rs.desktop` (`--no-autostart` per saltarlo) e
+  al termine stampa `install-shortcuts` su COSMIC e `trigger dictation` sugli
+  altri desktop. Documentato nella sezione sui contenuti della release.
+- Verificato in locale, non solo scritto: `scripts/package-linux-release.sh`
+  produce tarball + `.deb` (`depends=libasound2t64 (>= 1.1.0), libc6 (>= 2.39), …`),
+  `scripts/audit-linux-release.sh` dà `status=pass` con `max_glibc=GLIBC_2.39` e
+  `max_glibcxx=GLIBCXX_3.4.30` (nessun link a runtime GPU, nessun RPATH), e
+  l'`install-user.sh` estratto dal tarball installa in una home isolata
+  (`HOME`/`XDG_*` finti) scrivendo l'entry di autostart — che passa
+  `desktop-file-validate` — e saltandola con `--no-autostart`.
+
+### `streaming_commit` — trascrizione incrementale mentre parli (opt-in)
+
+- Finora la trascrizione partiva solo allo stop: una dettatura da due minuti
+  fa aspettare tutta l'inferenza dopo il secondo F8. Con
+  `streaming_commit = true`, oltre i 6 s di presa il daemon cerca ogni 2 s una
+  pausa di almeno 500 ms (`src/streaming.rs`), manda al worker la parte già
+  finita e allo stop resta da trascrivere solo la coda.
+- Il taglio cade sempre **dentro** una pausa lunga (a metà, così entrambi i
+  pezzi conservano il silenzio ai bordi) e mai prima di 1,5 s di audio o su
+  audio senza parlato: sono le uniche garanzie che nessuna parola venga
+  spezzata dal taglio.
+- Annulla (Esc) e prese troppo corte buttano via anche il prefisso già
+  trascritto (`WorkerMsg::DiscardCommits`): non può riaffiorare in cima alla
+  dettatura successiva.
+- **Default `false`, e con i numeri**: `cargo run --release -- bench
+  --streaming` (nuovo flag) taglia i campioni con lo stesso algoritmo e
+  ricuce le trascrizioni. Risultato su 15 campioni (`bench/results.tsv`
+  e22/e23): mean WER 6,90% → 7,18%, cioè +0,28 punti, dentro il cancello di
+  +0,5 fissato nel piano — ma `it_2` peggiora da 19,6% a 23,9% e i campioni
+  durano 12-20 s, quindi prendono 1-3 tagli: il regime multi-taglio delle
+  prese lunghe, l'unico che la feature serve davvero, il bench non lo copre.
+  Resta quindi opt-in.
+
+### Paste consapevole della finestra attiva — Ctrl+Shift+V nei terminali
+
+- In un terminale (e in readline dentro di esso) Ctrl+V è `quoted-insert`: la
+  dettatura veniva mangiata invece che incollata. Ora il paste sceglie da solo
+  Ctrl+Shift+V quando la finestra attiva è un terminale.
+- Nuovo `src/toplevel.rs`: legge la finestra attiva da
+  `ext_foreign_toplevel_list_v1` (lista + `app_id`) più
+  `zcosmic_toplevel_info_v1` (lo stato `activated`, che il protocollo `ext`
+  non espone). Connessione unica tenuta viva, come `inject_wayland.rs`.
+  cosmic-comp non risponde a `get_cosmic_toplevel` nello stesso roundtrip: gli
+  `state` iniziali arrivano al refresh successivo del compositor, quindi si
+  aspetta fino a 200 ms che ogni finestra si sia dichiarata (in pratica ~20 ms)
+  invece di fare un numero fisso di roundtrip.
+- XML del protocollo COSMIC **vendorizzato** in `protocols/`: il crate
+  `cosmic-protocols` è GPL-3.0-only, incompatibile con la licenza
+  `MIT OR Apache-2.0` di questo progetto, mentre l'XML ha una nota di
+  copyright permissiva. Codegen con `wayland-scanner`, come fa
+  `wayland-protocols`.
+- Lista dei terminali built-in (cosmic-term, Alacritty, foot, kitty, wezterm,
+  gnome-terminal, konsole, ghostty, …), estendibile con `terminal_apps` nel
+  config. Degrado pulito: dove i due global non esistono (GNOME, X11, Windows)
+  `active_app_id()` torna `None` e si continua col Ctrl+V di prima.
+- Nota di scope: la Fase 3c del piano prevedeva profili per applicazione
+  (`[profiles."app_id"]` con dizionari e toggle per app). È stata implementata
+  solo la regola terminale + `terminal_apps`, cioè il consumatore che serviva
+  davvero; il sistema di profili generico resta non fatto.
+
+### `install-shortcuts` + autostart — installabile senza editare RON a mano
+
+- Su Wayland gli shortcut globali li tiene il compositor, quindi finora l'unico
+  modo di usare grunt-bone su COSMIC era scrivere a mano il RON in
+  `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`. Nuovo
+  sottocomando `grunt-bone-rs install-shortcuts` (`--dry-run`, `--yes`,
+  `--uninstall`): fa il **merge** delle tre voci (`trigger dictation`,
+  `trigger grunt`, `trigger paste`) partendo dagli hotkey del config e dal path
+  dell'eseguibile in esecuzione, con backup in `custom.bak`.
+- Il file viene modificato **per intervalli di byte, non riserializzato**:
+  `Spawn("…")` è una variante con nome che nessun `ron::Value` generico sa
+  ricostruire, quindi un round-trip cancellerebbe le voci scritte a mano.
+  Commenti e binding altrui restano identici byte per byte (test).
+- Comportamento conservativo: un tasto già assegnato ad altro non viene mai
+  sovrascritto (viene solo segnalato); se cambia il path del binario si
+  riscrive solo il comando, lasciando la descrizione dell'utente; se cambia
+  l'hotkey la voce esistente viene **spostata**, non duplicata. Fuori da COSMIC
+  il comando stampa i tre comandi da bindare a mano ed esce.
+- `packaging/linux/install-user.sh` installa anche
+  `~/.config/autostart/grunt-bone-rs.desktop` (`--no-autostart` per saltarlo):
+  senza daemon in esecuzione i `trigger` non hanno destinatario. Il doppio
+  avvio resta innocuo, `ipc::daemon_running()` fa uscire la seconda copia.
+
+### Interfaccia localizzata (it/en)
+
+- Il modello STT è multilingua, l'interfaccia no: tray, finestra impostazioni,
+  cattura Grunt e liste erano solo in inglese. Ora le stringhe stanno in
+  `locales/app.yml` (formato `rust-i18n` v2) con inglese come fallback, e
+  `src/locale.rs` sceglie la lingua da `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/`LANG`
+  ridotti al codice base (`it_IT.UTF-8` → `it`), come fa
+  `DesktopLanguageRequester` di libcosmic.
+- Backend scelto: **`rust-i18n`**, lo stesso che `gpui-component` usa già al suo
+  interno — una sola `set_locale` traduce anche le stringhe dei widget (date
+  picker, menu), e non entra in gioco nessuna dipendenza nuova pesante.
+- Macro `ts!` (= `t!` che restituisce `SharedString`) per i widget gpui.
+  Aggiungere una lingua = aggiungere il suo codice sotto ogni chiave del
+  catalogo, nient'altro; una chiave senza traduzione mostra l'inglese invece di
+  fallire (coperto da test).
+- Le frasi dei **comandi vocali** restano in codice e non nel catalogo: sono
+  frasi *riconosciute*, non mostrate, e una traduzione sbagliata smetterebbe
+  silenziosamente di far scattare il comando.
+
+### Auto-stop sul silenzio — una pressione invece di due
+
+- Su Wayland il push-to-talk non esiste (nessun portale `GlobalShortcuts`),
+  quindi ogni dettatura costa due pressioni. Con `auto_stop_silence_ms`
+  (checkbox = 1500 ms, default `0` = spento) la presa si chiude da sola dopo
+  quel silenzio, sia per la dettatura sia per i grunt.
+- La guardia sta in `SilenceWatch` (`daemon.rs`): il timer si arma **solo dopo**
+  aver sentito voce reale (livello ≥ 15% del picco della presa, con un
+  pavimento assoluto di 0.01), così un microfono muto o staccato non chiude mai
+  la registrazione — il costo di un mic troppo basso è al massimo un auto-stop
+  mancato, mai una presa persa. Valori sotto 500 ms sono ignorati.
+- Vale in modalità toggle e nelle prese hands-free; gli avvii via
+  `trigger dictation`/`trigger grunt` (shortcut del desktop, che consegnano
+  solo la pressione) sono trattati come hands-free.
+
+### Pulizia del trascritto — deterministica, nessun LLM
+
+- **Nuovo `src/cleanup.rs`**, applicato nel worker prima del dizionario e dei
+  comandi vocali. Tre passate indipendenti, ognuna con il suo toggle:
+  `remove_fillers` (esitazioni "ehm/uhm/um/uh" ovunque, tic tipo
+  "cioè/diciamo/like/you know" **solo** se racchiusi tra virgole e con del
+  testo dopo), `collapse_repeats` (bigramma identico adiacente, con lista di
+  doppie idiomatiche — "no no", "piano piano" — che restano), e
+  `self_correction` (tiene solo la metà corretta di "martedì, anzi mercoledì").
+- `self_correction` è **off di default**: "anzi"/"scusa"/"i mean" sono anche
+  connettivi ordinari, e un taglio sbagliato cancella parole volute. La
+  camminata all'indietro non attraversa mai un fine-frase, attraversa al
+  massimo una virgola e non spende più parole di quante ne abbia la
+  correzione (max 4).
+- Rete di sicurezza: se le passate cancellassero tutto, viene restituito il
+  testo originale — perdere la presa è peggio che tenersi un "ehm".
+
+### Comandi vocali — set inglese + traduzione per lingua del desktop
+
+- La tabella dei comandi ora è **inglese** (`COMMANDS_EN`, sempre attiva) più
+  una tabella per la lingua del desktop, scelta come fa
+  `DesktopLanguageRequester` di libcosmic (`LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/
+  `LANG`, ridotti al codice base: `it_IT.UTF-8` → `it`). Le frasi italiane
+  esistenti sono diventate quella traduzione, quindi nulla si perde su un
+  desktop italiano; `C`/`POSIX` lasciano attivo solo l'inglese.
+- Nuovi comandi finali: `"new line"` / `"a capo"` (aggiunge `\n`),
+  `"new paragraph"` / `"nuovo paragrafo"` (riga vuota),
+  `"delete that sentence"` / `"cancella ultima frase"` (tronca alla frase
+  precedente; con una sola frase non resta nulla).
+- Il dizionario personale espande `\n` nei valori: un trigger parlato diventa
+  uno **snippet multi-riga** (firma, indirizzo) invece di una sola parola.
+
+### Incolla nei terminali (Ctrl+Shift+V)
+
+- `inject_wayland` mandava sempre Ctrl+V, che in un terminale e in readline è
+  `quoted-insert`: la dettatura veniva mangiata invece che incollata. Il keymap
+  hand-written ora dichiara anche `Shift_L` (`modifier_map Shift`) e c'è
+  `paste_with(shift)`; `paste()` resta Ctrl+V. La scelta automatica per app
+  arriva con i profili per `app_id`.
+
+### Istanza singola — niente più daemon duplicati
+
+- Avviare il daemon quando uno è già attivo (due click sul launcher) faceva
+  partire una seconda copia che registrava un secondo item nella tray e
+  soprattutto rubava il socket IPC al primo (`start_listener` faceva
+  `remove_file` + `bind` senza controlli): i comandi `trigger` finivano al
+  daemon sbagliato e la status area di COSMIC non disegnava più nulla.
+- Ora `ipc::daemon_running()` prova a **connettersi** al socket prima di
+  avviare il daemon: se qualcuno risponde il processo appena avviato esce
+  subito, senza toccare socket né tray. Il controllo è una connect e non un
+  `path.exists()`, perché un daemon terminato lascia il file socket sul disco
+  e quello stale deve continuare a permettere l'avvio (coperto da test).
+
+### Iniezione testo nativa su Wayland — F8 incolla da solo
+
+- **Nuovo backend `src/inject_wayland.rs`**: su sessione Wayland il paste e
+  l'invio di Invio passano da `zwp_virtual_keyboard_v1` parlato direttamente,
+  invece che da `enigo`. Nessun `ydotool`, nessun `/dev/uinput`, nessun
+  privilegio root, nessun gruppo `input`, nessuna dipendenza C: il keymap è
+  scritto a mano (tre soli tasti: `Control_L`, `v`, `Return`), quindi non
+  serve `libxkbcommon` e non si rimappa la tastiera reale dell'utente.
+- **Causa del fallimento silenzioso precedente**, diagnosticata sui log
+  `RUST_LOG=trace` di enigo 0.6.1 su cosmic-comp: `enigo.text()` consegna il
+  testo via `zwp_input_method_v2::commit_string`, che le app non client di
+  `text-input-v3` scartano senza errore; `enigo.key()` invia i tasti sul
+  virtual keyboard ma non emette mai `modifiers()`, così il compositor vede
+  una `v` nuda invece di Ctrl+V. Entrambi i percorsi riportavano successo
+  perché enigo tiene aperta in parallelo una connessione XWayland, i cui
+  eventi XTest non raggiungono le finestre Wayland native.
+- **`detect_mode()` corretto**: prima ricadeva su `ClipboardOnly` solo se
+  `WAYLAND_DISPLAY` era presente **e** `DISPLAY` assente — condizione mai
+  vera su COSMIC, dove XWayland esporta `DISPLAY=:1`. Ora la scelta dipende
+  dalla disponibilità reale del protocollo virtual keyboard, non dalle
+  variabili d'ambiente.
+- Verificato su Pop!_OS 24.04 / cosmic-comp 0.1: keymap accettato dal
+  compositor e incolla consegnato alla finestra focalizzata.
+
+### HOW-TO-USE — nuovo documento operativo
+
+- Aggiunto `how-to-use.md`: quick start pratico per il dev host attuale
+  (Pop!_OS 24.04 nativo, COSMIC Wayland, RTX 4070) con la build GPU Vulkan
+  (`parakeet-vulkan`) come riferimento. Copre prerequisiti, build, verifica
+  `backend=vulkan`, uso del daemon, sottocomandi `trigger` per Wayland,
+  configurazione live, build CPU alternativa, cosa NON serve (`.deb` GPU,
+  `cargo install`, `whisper-vulkan`) e tabella di risoluzione problemi.
+
+### README allineato all'Unreleased — documento aggiornato, nessun codice modificato
+
+- Aggiunto il build GPU `parakeet-vulkan` (path GPU primario, cross-vendor
+  NVIDIA/AMD via Vulkan EP): voce nella lista feature, riga in Building,
+  blocco descrittivo con dipendenze runtime e `ORT_DYLIB_PATH`, e tabella
+  prestazioni CPU vs Vulkan sull'RTX 4070 (~3,05×). Precisato che è un
+  build locale e non ancora artifact di release; la sezione CI ora elenca
+  correttamente solo `cpu` + `parakeet-cuda` come artifact pubblicati.
+- Aggiunti i sottocomandi `trigger dictation|paste|grunt` in Usage, con la
+  nota di usarli per gli shortcut globali nativi su Wayland.
+- Platform notes Linux riscritte: iniezione testo Wayland nativa via enigo
+  con fallback clipboard-only, host audio PulseAudio/PipeWire preferito ad
+  ALSA, supporto I32 nativo, scarto del transiente iniziale (~300 ms).
+- Corretto "Developed and tested on Linux (WSL2)" → Pop!_OS 24.04 nativo
+  COSMIC Wayland con RTX 4070; uniformata la dimensione del modello a ~640 MB.
+
 ### Linux / Wayland Compatibility & Audio Fixes
 
 - **Release GitHub versionata — implementata e testata localmente, esecuzione remota in attesa**: separata la CI ordinaria dalla nuova `.github/workflows/release.yml`, attivata esclusivamente da tag stabili `vMAJOR.MINOR.PATCH`. Il gate rifiuta tag non SemVer o diversi dalla versione Cargo, esegue format/check/Clippy/test sul CPU Linux, costruisce con lockfile Linux/Windows CPU/CUDA, audita la baseline glibc 2.35, genera tarball portatile con installer utente e `.deb` le cui dipendenze sono derivate dal binario, installa e prova quel `.deb` su Ubuntu 24.04, quindi crea asset versionati e `SHA256SUMS`; i repository pubblici ricevono anche l'attestazione GitHub. La pubblicazione usa soltanto `GITHUB_TOKEN` con permessi minimi del job e la GitHub CLI, rimuovendo `softprops/action-gh-release`; un release già pubblicato non viene modificato. Localmente passano parsing dei due YAML, grafo dei quattro job, `actionlint 1.7.12`, `bash -n`, validazione desktop, generazione e ispezione DEB/tar, installazione portatile in una home isolata, `--help`, anti-overwrite, rifiuto della versione con prefisso `v` e riproducibilità bit-identica del tar. Passano inoltre format, check, Clippy con warning negati e tutti i **61 test** standard; resta invariato soltanto il warning Cargo di futura incompatibilità di `proc-macro-error2 v2.0.1`. Il primo `desktop-file-validate` aveva suggerito di evitare due categorie principali; ridotto a `Utility`. `dpkg-shlibdeps` ha inizialmente avvisato che il binario non appariva installato nel package root: anticipata la directory `DEBIAN`, il warning è scomparso; restano soltanto due warning locali informativi sulle diversion usr-merge di libc6. Il primo tentativo di scaricare `actionlint` ha usato erroneamente il suffisso asset `x86_64` ed è terminato con HTTP 404; interrogata la release ufficiale, il nome corretto `linux_amd64` è stato scaricato e verificato col checksum upstream. La prima invocazione del binario usava inoltre un livello `../` di troppo; rilanciata dalla root sui due workflow, non segnala errori. La CLI `gh` non è installata sul dev host, quindi create/upload/edit non sono stati invocati localmente; sintassi e flag sono stati verificati sul manuale ufficiale corrente e saranno eseguiti dal runner GitHub. Il workflow non è stato avviato perché questa sessione vieta `git push`.

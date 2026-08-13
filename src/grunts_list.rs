@@ -17,6 +17,7 @@ use std::time::Duration;
 use crate::config;
 use crate::grunts;
 use crate::history;
+use crate::ts;
 
 /// Which store this window lists.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,10 +27,10 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn title(self) -> &'static str {
+    fn title(self) -> SharedString {
         match self {
-            Kind::Grunts => "My Grunts",
-            Kind::History => "Dictation history",
+            Kind::Grunts => ts!("list.grunts.title"),
+            Kind::History => ts!("list.history.title"),
         }
     }
 
@@ -56,13 +57,10 @@ impl Kind {
         }
     }
 
-    fn empty_hint(self, config: &config::Config) -> String {
+    fn empty_hint(self, config: &config::Config) -> SharedString {
         match self {
-            Kind::Grunts => format!("No grunts yet — hold {} and speak.", config.hotkey_grunt),
-            Kind::History => format!(
-                "No dictations yet — hold {} and speak into any app.",
-                config.hotkey
-            ),
+            Kind::Grunts => ts!("list.grunts.empty", hotkey = config.hotkey_grunt),
+            Kind::History => ts!("list.history.empty", hotkey = config.hotkey),
         }
     }
 }
@@ -76,7 +74,7 @@ pub fn run(kind: Kind) -> Result<()> {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some(SharedString::from(kind.title())),
+                title: Some(kind.title()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -108,7 +106,10 @@ impl ListView {
     fn new(kind: Kind, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (rows, status) = match kind.load() {
             Ok(rows) => (rows, SharedString::default()),
-            Err(e) => (Vec::new(), format!("Cannot load list: {e:#}").into()),
+            Err(e) => (
+                Vec::new(),
+                ts!("list.load_failed", error = format!("{e:#}")),
+            ),
         };
         let config = config::load().unwrap_or_default();
         // The daemon (and the capture window) are separate processes that
@@ -150,7 +151,7 @@ impl ListView {
                     cx.notify();
                 }
             }
-            Err(e) => self.status = format!("Cannot refresh list: {e:#}").into(),
+            Err(e) => self.status = ts!("list.refresh_failed", error = format!("{e:#}")),
         }
     }
 
@@ -161,7 +162,7 @@ impl ListView {
                     self.rows.remove(index);
                 }
             }
-            Err(e) => self.status = format!("Delete failed: {e:#}").into(),
+            Err(e) => self.status = ts!("list.delete_failed", error = format!("{e:#}")),
         }
         self.confirm_delete = None;
         cx.notify();
@@ -172,8 +173,8 @@ impl ListView {
             return;
         };
         self.status = match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
-            Ok(()) => "Copied ✓".into(),
-            Err(e) => format!("Copy failed: {e}").into(),
+            Ok(()) => ts!("list.copied"),
+            Err(e) => ts!("list.copy_failed", error = format!("{e}")),
         };
         self.confirm_delete = None;
         cx.notify();
@@ -188,7 +189,7 @@ impl Render for ListView {
                 div()
                     .text_sm()
                     .opacity(0.6)
-                    .child(SharedString::from(self.kind.empty_hint(&self.config))),
+                    .child(self.kind.empty_hint(&self.config)),
             );
         }
         for (i, (text, created)) in self.rows.iter().enumerate() {
@@ -196,7 +197,7 @@ impl Render for ListView {
             let delete_btn = if confirming {
                 Button::new(("delete", i))
                     .danger()
-                    .label("Delete?")
+                    .label(ts!("list.delete_confirm"))
                     .on_click(cx.listener(move |this, _, _, cx| this.delete(i, cx)))
             } else {
                 Button::new(("delete", i))

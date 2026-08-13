@@ -21,6 +21,7 @@ use gpui_component::{ActiveTheme, Root, Theme, h_flex, v_flex};
 
 use crate::config::{self, Config, DictationMode};
 use crate::models;
+use crate::ts;
 
 use anyhow::anyhow;
 use rust_embed::RustEmbed;
@@ -76,7 +77,7 @@ pub fn run(config: Config) -> Result<()> {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some(SharedString::from("grunt-bone settings")),
+                title: Some(ts!("settings.window_title")),
                 ..Default::default()
             }),
             ..Default::default()
@@ -188,9 +189,18 @@ struct SettingsView {
     toggle_mode: bool,
     clipboard_only: bool,
     voice_commands: bool,
+    remove_fillers: bool,
+    collapse_repeats: bool,
+    self_correction: bool,
     audio_cues: bool,
     stationary_noise_reduction: bool,
+    /// Silence tail that ends a hands-free take; 0 = off.
+    auto_stop_silence_ms: u32,
     input_device: Entity<InputState>,
+    /// Config-only settings, not editable here: carried through so saving
+    /// from this window does not drop them.
+    streaming_commit: bool,
+    terminal_apps: Vec<String>,
     /// Personal dictionary (spoken → written), edited in place.
     dictionary: BTreeMap<String, String>,
     dict_spoken: Entity<InputState>,
@@ -203,8 +213,13 @@ impl SettingsView {
         let input_placeholder = crate::audio::input_device_names()
             .ok()
             .filter(|names| !names.is_empty())
-            .map(|names| format!("System default · available: {}", names.join(" | ")))
-            .unwrap_or_else(|| "System default".to_string());
+            .map(|names| {
+                ts!(
+                    "settings.device.default_with_list",
+                    names = names.join(" | ")
+                )
+            })
+            .unwrap_or_else(|| ts!("settings.device.default"));
         Self {
             hotkey: HotkeyField::new(config.hotkey.clone(), cx),
             hotkey_paste: HotkeyField::new(config.hotkey_paste_last.clone(), cx),
@@ -212,16 +227,28 @@ impl SettingsView {
             toggle_mode: config.mode == DictationMode::Toggle,
             clipboard_only: config.clipboard_only,
             voice_commands: config.voice_commands,
+            remove_fillers: config.remove_fillers,
+            collapse_repeats: config.collapse_repeats,
+            self_correction: config.self_correction,
             audio_cues: config.audio_cues,
             stationary_noise_reduction: config.stationary_noise_reduction,
+            auto_stop_silence_ms: config.auto_stop_silence_ms,
             input_device: cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder(input_placeholder)
                     .default_value(config.input_device.clone())
             }),
+            streaming_commit: config.streaming_commit,
+            terminal_apps: config.terminal_apps.clone(),
             dictionary: config.dictionary.clone(),
-            dict_spoken: cx.new(|cx| InputState::new(window, cx).placeholder("spoken, e.g. gpu")),
-            dict_written: cx.new(|cx| InputState::new(window, cx).placeholder("written, e.g. GPU")),
+            dict_spoken: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(ts!("settings.dictionary.spoken_placeholder"))
+            }),
+            dict_written: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(ts!("settings.dictionary.written_placeholder"))
+            }),
             status: SharedString::default(),
         }
     }
@@ -231,7 +258,7 @@ impl SettingsView {
         let spoken = self.dict_spoken.read(cx).value().trim().to_lowercase();
         let written = self.dict_written.read(cx).value().trim().to_string();
         if spoken.is_empty() || written.is_empty() {
-            self.status = "Dictionary: fill both the spoken and written form.".into();
+            self.status = ts!("settings.dictionary.incomplete");
             return;
         }
         self.dictionary.insert(spoken, written);
@@ -239,7 +266,7 @@ impl SettingsView {
             .update(cx, |s, cx| s.set_value("", window, cx));
         self.dict_written
             .update(cx, |s, cx| s.set_value("", window, cx));
-        self.status = "Dictionary entry added — remember to Save.".into();
+        self.status = ts!("settings.dictionary.added");
     }
 
     fn field_mut(&mut self, which: Which) -> &mut HotkeyField {
@@ -259,13 +286,17 @@ impl SettingsView {
     }
 
     fn save(&mut self, _cx: &mut Context<Self>) {
-        for (name, value) in [
-            ("hotkey", &self.hotkey.value),
-            ("paste hotkey", &self.hotkey_paste.value),
-            ("grunt hotkey", &self.hotkey_grunt.value),
+        for (field, value) in [
+            ("settings.field.hotkey", &self.hotkey.value),
+            ("settings.field.paste_hotkey", &self.hotkey_paste.value),
+            ("settings.field.grunt_hotkey", &self.hotkey_grunt.value),
         ] {
             if value.parse::<global_hotkey::hotkey::HotKey>().is_err() {
-                self.status = format!("Invalid {name}: \"{value}\"").into();
+                self.status = ts!(
+                    "settings.invalid_hotkey",
+                    field = rust_i18n::t!(field),
+                    value = value
+                );
                 return;
             }
         }
@@ -274,7 +305,7 @@ impl SettingsView {
             .map(|f| f.value.to_lowercase())
             .collect();
         if lowered[0] == lowered[1] || lowered[0] == lowered[2] || lowered[1] == lowered[2] {
-            self.status = "Shortcuts must all be different.".into();
+            self.status = ts!("settings.duplicate_hotkeys");
             return;
         }
         let config = Config {
@@ -288,14 +319,20 @@ impl SettingsView {
             },
             clipboard_only: self.clipboard_only,
             voice_commands: self.voice_commands,
+            remove_fillers: self.remove_fillers,
+            collapse_repeats: self.collapse_repeats,
+            self_correction: self.self_correction,
             audio_cues: self.audio_cues,
             stationary_noise_reduction: self.stationary_noise_reduction,
+            auto_stop_silence_ms: self.auto_stop_silence_ms,
             input_device: self.input_device.read(_cx).value().trim().to_string(),
+            streaming_commit: self.streaming_commit,
+            terminal_apps: self.terminal_apps.clone(),
             dictionary: self.dictionary.clone(),
         };
         self.status = match config::save(&config) {
-            Ok(()) => "Saved ✓ — the daemon picks it up within a second.".into(),
-            Err(e) => format!("Save failed: {e:#}").into(),
+            Ok(()) => ts!("settings.saved"),
+            Err(e) => ts!("settings.save_failed", error = format!("{e:#}")),
         };
     }
 
@@ -304,7 +341,7 @@ impl SettingsView {
         let f = self.field(which);
         let recording = f.recording;
         let label: SharedString = if recording {
-            "Press the shortcut… (Esc cancels)".into()
+            ts!("settings.hotkey.recording")
         } else {
             f.value.clone().into()
         };
@@ -354,7 +391,7 @@ impl SettingsView {
                     field.recording = false;
                     this.status = SharedString::default();
                 } else {
-                    this.status = format!("Unsupported key: \"{combo}\"").into();
+                    this.status = ts!("settings.unsupported_key", combo = combo);
                 }
                 cx.notify();
             }))
@@ -362,7 +399,12 @@ impl SettingsView {
 }
 
 /// A labelled section with a muted description line.
-fn field(label: &'static str, hint: &'static str, control: impl IntoElement) -> gpui::Div {
+fn field(
+    label: impl Into<SharedString>,
+    hint: impl Into<SharedString>,
+    control: impl IntoElement,
+) -> gpui::Div {
+    let (label, hint) = (label.into(), hint.into());
     v_flex()
         .gap_1()
         .child(div().text_sm().child(label))
@@ -371,7 +413,7 @@ fn field(label: &'static str, hint: &'static str, control: impl IntoElement) -> 
 }
 
 /// A group of fields under a small uppercase heading.
-fn section(title: &'static str, cx: &Context<SettingsView>) -> gpui::Div {
+fn section(title: SharedString, cx: &Context<SettingsView>) -> gpui::Div {
     v_flex().gap_3().child(
         div()
             .text_xs()
@@ -397,7 +439,7 @@ impl Render for SettingsView {
                             .size(px(28.0))
                             .text_color(cx.theme().foreground),
                     )
-                    .child(div().text_xl().child("grunt-bone dictation"))
+                    .child(div().text_xl().child(ts!("settings.title")))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -410,25 +452,20 @@ impl Render for SettingsView {
                             .child(concat!("v", env!("CARGO_PKG_VERSION"))),
                     ),
             )
-            .child(
-                div()
-                    .text_sm()
-                    .opacity(0.7)
-                    .child("Hold the hotkey and speak — release to paste. A quick tap locks hands-free: tap again to stop, Esc to cancel."),
-            );
+            .child(div().text_sm().opacity(0.7).child(ts!("settings.tagline")));
 
         let is_wayland = cfg!(target_os = "linux") && std::env::var("WAYLAND_DISPLAY").is_ok();
 
         let dictation_hint = if is_wayland {
-            "Click, then press the combination. (Wayland IPC forces toggle: click to start/stop)"
+            ts!("settings.hotkey.dictation_hint_wayland")
         } else {
-            "Click, then press the combination. Hold = push-to-talk · tap = hands-free lock."
+            ts!("settings.hotkey.dictation_hint")
         };
 
-        let model_status: SharedString = if models::model_installed() {
-            "Model: Parakeet TDT 0.6B v3 int8 · offline, nothing leaves this machine".into()
+        let model_status = if models::model_installed() {
+            ts!("settings.model.installed")
         } else {
-            "Model not downloaded yet — the daemon fetches it (~700 MB) on first start.".into()
+            ts!("settings.model.missing")
         };
 
         v_flex()
@@ -438,39 +475,75 @@ impl Render for SettingsView {
             .bg(cx.theme().background)
             .child(header)
             .child(
-                section("SHORTCUTS", cx)
+                section(ts!("settings.section.shortcuts"), cx)
                     .child(field(
-                        "Dictation hotkey",
+                        ts!("settings.hotkey.dictation"),
                         dictation_hint,
                         self.recorder(Which::Dictation, cx),
                     ))
                     .child(field(
-                        "Paste last transcript",
-                        "Re-pastes your previous dictation anywhere.",
+                        ts!("settings.hotkey.paste"),
+                        ts!("settings.hotkey.paste_hint"),
                         self.recorder(Which::PasteLast, cx),
                     ))
                     .child(field(
-                        "Grunt hotkey (voice note)",
-                        "Hold and speak: the note is transcribed live and saved to My Grunts.",
+                        ts!("settings.hotkey.grunt"),
+                        ts!("settings.hotkey.grunt_hint"),
                         self.recorder(Which::Grunt, cx),
                     )),
             )
             .child(
-                section("BEHAVIOR", cx)
+                section(ts!("settings.section.behavior"), cx)
                     .child(
                         Checkbox::new("voice-commands")
-                            .label("Voice commands: say \"premi invio\" / \"press enter\" to send, \"cancella tutto\" to discard")
+                            .label(ts!("settings.check.voice_commands"))
                             .checked(self.voice_commands)
                             .on_click(cx.listener(|this, checked: &bool, _, _| {
                                 this.voice_commands = *checked;
                             })),
                     )
+                    .child(
+                        Checkbox::new("remove-fillers")
+                            .label(ts!("settings.check.remove_fillers"))
+                            .checked(self.remove_fillers)
+                            .on_click(cx.listener(|this, checked: &bool, _, _| {
+                                this.remove_fillers = *checked;
+                            })),
+                    )
+                    .child(
+                        Checkbox::new("collapse-repeats")
+                            .label(ts!("settings.check.collapse_repeats"))
+                            .checked(self.collapse_repeats)
+                            .on_click(cx.listener(|this, checked: &bool, _, _| {
+                                this.collapse_repeats = *checked;
+                            })),
+                    )
+                    .child(
+                        Checkbox::new("self-correction")
+                            .label(ts!("settings.check.self_correction"))
+                            .checked(self.self_correction)
+                            .on_click(cx.listener(|this, checked: &bool, _, _| {
+                                this.self_correction = *checked;
+                            })),
+                    )
+                    .child(
+                        Checkbox::new("auto-stop-silence")
+                            .label(ts!("settings.check.auto_stop"))
+                            .checked(self.auto_stop_silence_ms >= 500)
+                            .on_click(cx.listener(|this, checked: &bool, _, _| {
+                                this.auto_stop_silence_ms = if *checked {
+                                    config::DEFAULT_AUTO_STOP_SILENCE_MS
+                                } else {
+                                    0
+                                };
+                            })),
+                    )
                     .child({
                         let cb = Checkbox::new("toggle-mode")
                             .label(if is_wayland {
-                                "Toggle mode (forced by Wayland OS shortcuts)"
+                                ts!("settings.check.toggle_mode_wayland")
                             } else {
-                                "Toggle mode (press to start, press again to stop)"
+                                ts!("settings.check.toggle_mode")
                             })
                             .checked(if is_wayland { true } else { self.toggle_mode });
                         if is_wayland {
@@ -483,15 +556,15 @@ impl Render for SettingsView {
                     }),
             )
             .child(
-                section("FEEDBACK & DELIVERY", cx)
+                section(ts!("settings.section.delivery"), cx)
                     .child(field(
-                        "Microphone device",
-                        "Use an exact available device name; leave blank for the system default.",
+                        ts!("settings.device.label"),
+                        ts!("settings.device.hint"),
                         Input::new(&self.input_device),
                     ))
                     .child(
                         Checkbox::new("audio-cues")
-                            .label("Audio cues (short beep when recording starts / stops / is cancelled)")
+                            .label(ts!("settings.check.audio_cues"))
                             .checked(self.audio_cues)
                             .on_click(cx.listener(|this, checked: &bool, _, _| {
                                 this.audio_cues = *checked;
@@ -499,7 +572,7 @@ impl Render for SettingsView {
                     )
                     .child(
                         Checkbox::new("stationary-noise-reduction")
-                            .label("Reduce steady microphone hiss (9 dB; opt-in, may change voice tone)")
+                            .label(ts!("settings.check.noise_reduction"))
                             .checked(self.stationary_noise_reduction)
                             .on_click(cx.listener(|this, checked: &bool, _, _| {
                                 this.stationary_noise_reduction = *checked;
@@ -507,7 +580,7 @@ impl Render for SettingsView {
                     )
                     .child(
                         Checkbox::new("clipboard-only")
-                            .label("Clipboard only (no automatic paste keystroke)")
+                            .label(ts!("settings.check.clipboard_only"))
                             .checked(self.clipboard_only)
                             .on_click(cx.listener(|this, checked: &bool, _, _| {
                                 this.clipboard_only = *checked;
@@ -515,11 +588,11 @@ impl Render for SettingsView {
                     ),
             )
             .child({
-                let mut section = section("DICTIONARY", cx).child(
+                let mut section = section(ts!("settings.section.dictionary"), cx).child(
                     div()
                         .text_xs()
                         .opacity(0.55)
-                        .child("Spoken words replaced in every transcript (names, jargon, casing). Word-boundary, case-insensitive."),
+                        .child(ts!("settings.dictionary.hint")),
                 );
                 for (spoken, written) in self.dictionary.clone() {
                     let label: SharedString = format!("{spoken} → {written}").into();
@@ -534,8 +607,7 @@ impl Render for SettingsView {
                                     .label("✕")
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.dictionary.remove(&spoken);
-                                        this.status =
-                                            "Dictionary entry removed — remember to Save.".into();
+                                        this.status = ts!("settings.dictionary.removed");
                                         cx.notify();
                                     })),
                             ),
@@ -549,7 +621,7 @@ impl Render for SettingsView {
                         .child(div().flex_1().child(Input::new(&self.dict_written)))
                         .child(
                             Button::new("dict-add")
-                                .label("Add")
+                                .label(ts!("settings.dictionary.add"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.add_dict_entry(window, cx);
                                     cx.notify();
@@ -560,7 +632,7 @@ impl Render for SettingsView {
             .child(
                 Button::new("save")
                     .primary()
-                    .label("Save")
+                    .label(ts!("settings.save"))
                     .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
             )
             .child(div().text_sm().child(self.status.clone()))

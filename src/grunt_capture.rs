@@ -23,6 +23,7 @@ use gpui_component::input::{Input, InputState};
 use gpui_component::{Root, h_flex, v_flex};
 
 use crate::grunts;
+use crate::ts;
 
 /// Waveform bars while listening.
 const BAR_COUNT: usize = 14;
@@ -247,7 +248,7 @@ impl CaptureView {
         match grunts::add(&text) {
             Ok(()) => self.closed = true,
             Err(e) => {
-                self.status = format!("Save failed: {e:#}").into();
+                self.status = ts!("grunt.save_failed", error = format!("{e:#}"));
                 cx.notify();
             }
         }
@@ -260,9 +261,9 @@ impl Render for CaptureView {
         // amber = transcribing (green = done, review).
         let accent = gpui::rgb(0xe53935);
         let (dot, title) = match self.stage {
-            Stage::Listening => (accent, "LISTENING…"),
-            Stage::Processing => (gpui::rgb(0xffb300), "TRANSCRIBING…"),
-            Stage::Review => (gpui::rgb(0x66bb6a), "YOUR GRUNT"),
+            Stage::Listening => (accent, ts!("grunt.stage.listening")),
+            Stage::Processing => (gpui::rgb(0xffb300), ts!("grunt.stage.processing")),
+            Stage::Review => (gpui::rgb(0x66bb6a), ts!("grunt.stage.review")),
         };
 
         let header = h_flex()
@@ -294,7 +295,7 @@ impl Render for CaptureView {
             }
             _ => {
                 let text = if self.live_text.is_empty() {
-                    SharedString::from("Speak…")
+                    ts!("grunt.speak_placeholder")
                 } else {
                     self.live_text.clone()
                 };
@@ -316,16 +317,18 @@ impl Render for CaptureView {
             Stage::Review => h_flex()
                 .gap_2()
                 .justify_end()
-                .child(Button::new("cancel").label("Cancel").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.closed = true;
-                        cx.notify();
-                    },
-                )))
+                .child(
+                    Button::new("cancel")
+                        .label(ts!("grunt.cancel"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.closed = true;
+                            cx.notify();
+                        })),
+                )
                 .child(
                     Button::new("save")
                         .primary()
-                        .label("Save")
+                        .label(ts!("grunt.save"))
                         .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                 )
                 .into_any_element(),
@@ -342,14 +345,10 @@ impl Render for CaptureView {
 
         let hint: SharedString = match self.stage {
             Stage::Listening => {
-                "Release to finish · quick tap locks hands-free · Esc cancels".into()
+                ts!("grunt.hint.listening")
             }
-            Stage::Processing => "Transcribing your grunt…".into(),
-            Stage::Review => format!(
-                "Edit freely — dictate more with {} · Esc cancels",
-                self.dictate_hotkey
-            )
-            .into(),
+            Stage::Processing => ts!("grunt.hint.processing"),
+            Stage::Review => ts!("grunt.hint.review", hotkey = self.dictate_hotkey),
         };
 
         v_flex()
@@ -374,7 +373,7 @@ impl Render for CaptureView {
                         .is_some_and(|i| !i.read(cx).value().trim().is_empty());
                 if has_text && !this.esc_armed {
                     this.esc_armed = true;
-                    this.status = "Press Esc again to discard this grunt".into();
+                    this.status = ts!("grunt.discard_confirm");
                 } else {
                     this.closed = true;
                 }

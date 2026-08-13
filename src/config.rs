@@ -6,6 +6,11 @@ use anyhow::{Context, Result};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
+/// Silence tail the settings checkbox writes when auto-stop is enabled.
+/// Any other value can still be set by hand in `config.toml`.
+#[cfg(feature = "ui")]
+pub const DEFAULT_AUTO_STOP_SILENCE_MS: u32 = 1500;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationMode {
@@ -31,6 +36,15 @@ pub struct Config {
     pub clipboard_only: bool,
     /// Act on trailing spoken commands ("press enter", "a capo", …).
     pub voice_commands: bool,
+    /// Drop hesitation sounds ("ehm", "um") and comma-fenced verbal tics
+    /// from the transcript.
+    pub remove_fillers: bool,
+    /// Collapse an immediately stuttered word ("il il documento").
+    pub collapse_repeats: bool,
+    /// Keep only the corrected half of "martedì, anzi mercoledì". Off by
+    /// default: those markers are ordinary connectives too, so a wrong
+    /// cut deletes words that were meant to stay.
+    pub self_correction: bool,
     /// Play short beeps when recording starts / stops / is cancelled.
     pub audio_cues: bool,
     /// Reduce steady microphone hiss by up to 9 dB before transcription.
@@ -38,11 +52,37 @@ pub struct Config {
     pub stationary_noise_reduction: bool,
     /// Exact CPAL input-device name. Empty uses the current system default.
     pub input_device: String,
+    /// End a hands-free dictation by itself after this much silence.
+    /// `0` disables it; values below 500 ms are ignored as too twitchy.
+    /// Wayland has no push-to-talk (no `GlobalShortcuts` portal), so this
+    /// is what turns the two-press toggle back into a single press.
+    pub auto_stop_silence_ms: u32,
+    /// Transcribe a long dictation while it is still being recorded:
+    /// finished parts are cut at a pause and sent to the model early, so
+    /// only the tail is left when the take ends. Off by default — it buys
+    /// nothing under ~6 s and joins two transcripts instead of one.
+    pub streaming_commit: bool,
+    /// Extra `app_id`s to treat as terminals, where the paste shortcut is
+    /// Ctrl+Shift+V (a bare Ctrl+V is `quoted-insert` there). The common
+    /// emulators are already built in; this only covers the exotic ones.
+    /// Read once at daemon startup.
+    pub terminal_apps: Vec<String>,
     /// Personal dictionary: spoken form → written form, replaced
     /// case-insensitively on word boundaries after transcription
     /// (e.g. "parakeet" = "Parakeet TDT"). Kept last: TOML tables must
     /// follow plain values.
     pub dictionary: BTreeMap<String, String>,
+}
+
+impl Config {
+    /// The transcript-cleanup passes this config asks for.
+    pub fn cleanup_options(&self) -> crate::cleanup::Options {
+        crate::cleanup::Options {
+            remove_fillers: self.remove_fillers,
+            collapse_repeats: self.collapse_repeats,
+            self_correction: self.self_correction,
+        }
+    }
 }
 
 impl Default for Config {
@@ -54,9 +94,15 @@ impl Default for Config {
             hotkey_grunt: "F9".to_string(),
             clipboard_only: false,
             voice_commands: true,
+            remove_fillers: true,
+            collapse_repeats: true,
+            self_correction: false,
             audio_cues: true,
             stationary_noise_reduction: false,
             input_device: String::new(),
+            auto_stop_silence_ms: 0,
+            streaming_commit: false,
+            terminal_apps: Vec::new(),
             dictionary: BTreeMap::new(),
         }
     }

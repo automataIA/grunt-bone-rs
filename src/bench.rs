@@ -40,6 +40,7 @@ pub fn run(
     moonshine: Option<&Path>,
     acceleration: stt::Acceleration,
     validate_only: bool,
+    streaming: bool,
 ) -> Result<()> {
     anyhow::ensure!(
         whisper.is_none() || moonshine.is_none(),
@@ -81,7 +82,11 @@ pub fn run(
         "scenario", "sample", "wer%", "rtf", "audio_s", "clip%"
     );
     for sample in validated {
-        let out = transcriber.transcribe(&sample.samples)?;
+        let out = if streaming {
+            transcribe_in_segments(&mut transcriber, &sample.samples)?
+        } else {
+            transcriber.transcribe(&sample.samples)?
+        };
         let (errors, reference_words) = word_error_counts(&sample.reference, &out.text);
         let wer = error_rate(errors, reference_words);
         println!(
@@ -168,6 +173,38 @@ pub fn run(
         summary.non_finite_samples
     );
     Ok(())
+}
+
+/// Transcribe a sample the way the daemon does with `streaming_commit`:
+/// cut at every pause [`crate::streaming::next_cut`] finds, transcribe the
+/// pieces separately and join them. Only the text differs from a one-pass
+/// run — the timings are the sum of the pieces, which is what the user
+/// would pay in total (though most of it before the take even ends).
+fn transcribe_in_segments(
+    transcriber: &mut stt::Transcriber,
+    samples: &[f32],
+) -> Result<stt::Transcription> {
+    let mut out = stt::Transcription {
+        text: String::new(),
+        audio_secs: 0.0,
+        preprocess_secs: 0.0,
+        infer_secs: 0.0,
+    };
+    let mut from = 0;
+    while let Some(cut) = crate::streaming::next_cut(samples, from) {
+        let piece = transcriber.transcribe(&samples[from..cut])?;
+        out.text = crate::streaming::join(&out.text, &piece.text);
+        out.audio_secs += piece.audio_secs;
+        out.preprocess_secs += piece.preprocess_secs;
+        out.infer_secs += piece.infer_secs;
+        from = cut;
+    }
+    let tail = transcriber.transcribe(&samples[from..])?;
+    out.text = crate::streaming::join(&out.text, &tail.text);
+    out.audio_secs += tail.audio_secs;
+    out.preprocess_secs += tail.preprocess_secs;
+    out.infer_secs += tail.infer_secs;
+    Ok(out)
 }
 
 #[derive(Debug, PartialEq)]

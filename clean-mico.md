@@ -2,12 +2,6 @@
 
 Ricerca su tecniche, algoritmi e filtri per migliorare l'audio dal microfono su Linux (Pop OS 24.04, server audio PipeWire) per questo progetto (push-to-talk offline, cpal + rubato + Parakeet STT). Obiettivo finale: **abbassare il WER**.
 
-## Vincolo di prodotto: installa e usa
-
-La distribuzione Linux deve restare **standalone e portabile tra distro**: l'utente scarica un eseguibile e può dettare subito. EasyEffects, plugin LADSPA, microfoni virtuali, repository esterni, servizi `systemd --user` e modifiche manuali a PipeWire non possono essere requisiti di installazione né il percorso predefinito.
-
-Gli strumenti di sistema restano utili esclusivamente come esperimenti di laboratorio. Un filtro può entrare nel prodotto soltanto se è incorporabile nell'eseguibile o nei suoi asset distribuiti, non richiede configurazione esterna, funziona con fallback trasparente e migliora il WER sui benchmark senza regressioni sul parlato pulito.
-
 ---
 
 ## ⚠️ Premessa tecnica (da chiarire prima)
@@ -27,9 +21,9 @@ Riferimenti:
 
 ---
 
-## Frangente 1 — Pulizia a livello di sistema (solo laboratorio)
+## Frangente 1 — Pulizia a livello di sistema (zero codice, aiuta subito)
 
-Questi strumenti possono stimare il beneficio massimo di una soppressione rumore, ma non costituiscono una soluzione distribuibile per grunt-bone:
+La cosa più efficace che puoi fare **prima** di toccare il codice: trattare il microfono a livello di server audio così il flusso arriva già pulito a grunt-bone.
 
 - **EasyEffects** (GNOME/GTK, nativo PipeWire): ha il filtro **RNNoise** per la riduzione del rumore sul source del microfono. È la soluzione raccomandata oggi su Pop OS.
 - **DeepFilterNet LADSPA plugin**: qualità superiore a RNNoise (rete neurale a due stadi), usabile come microfono virtuale su PipeWire/JACK.
@@ -81,7 +75,7 @@ Se vuoi che la pulizia avvenga **dentro** grunt-bone (indipendente dal server au
 - **sonora** — ⭐ novità 2025: **port puro Rust** del WebRTC AudioProcessing (NS + AGC + AEC) **senza dipendenze C++**. Molto promettente per il tuo stack perché elimina l'FFI. Da verificare maturità prima di affidartici in produzione.
 - **webrtc-audio-processing** (crates.io): wrapper FFI al modulo nativo, alternativa solida se sonora non è pronto.
 
-> Trade-off per il progetto: il filtering di sistema (Frangente 1) è ammesso soltanto per ricerca. La soluzione di prodotto deve essere in-app, riproducibile nel bench loop e inclusa nella distribuzione standalone.
+> Trade-off per il tuo progetto: il filtering di sistema (Frangente 1) è **gratis e isolato**; quello in-app è **riproducibile e misurabile nel bench loop** (`bench/results.tsv`), quindi è la scelta coerente se vuoi dimostrare il miglioramento WER in modo scientifico (metodo karpathy/autoresearch che già usi).
 
 Riferimenti:
 - DeepFilterNet repo — https://github.com/rikorose/deepfilternet
@@ -121,8 +115,40 @@ Riferimenti:
 
 In ordine di ROI per il tuo caso d'uso:
 
-1. **Mantieni il warm-up PipeWire in-app**: è standalone, ha eliminato il falso clipping iniziale e non richiede configurazione.
-2. **Non introdurre filtri solo perché economici**: high-pass 80 Hz e Sonora/WebRTC NS sono stati misurati e scartati per regressioni WER; AGC non è indicato con i livelli attuali.
-3. **Valuta una NS in-app soltanto dietro benchmark**: deve essere incorporabile nella build Linux, non dipendere da librerie di sistema non standard e avere fallback trasparente. Modelli o asset aggiuntivi devono essere gestiti automaticamente come gli attuali modelli STT.
-4. **Usa EasyEffects/DeepFilterNet soltanto per ricerca comparativa**, mai come istruzione necessaria all'utente finale.
-5. **AEC**: saltalo, a meno che il caso d'uso cambi e la dettatura avvenga con audio dagli altoparlanti.
+1. **Subito, gratis**: abilita RNNoise/DeepFilterNet via EasyEffects sul microfono → verifichi il delta WER nel bench loop senza scrivere una riga di codice. Misura prima/dopo in `bench/results.tsv`.
+2. **Se il delta è significativo e vuoi renderlo riproducibile**: integra la pulizia in-app. Candidato naturale **silero-vad-rs** (riusa `ort` già presente) per il VAD, e **DeepFilterNet** o **RNNoise** per la NS — coerenti con il tuo pattern di gestione dipendenze native (come già fai con onnxruntime).
+3. **DSP leggero in pure Rust** (high-pass + AGC via `dasp`/`biquad`): a prescindere, costa poco e rende la pipeline robusta anche senza ML.
+4. **AEC**: saltalo, a meno che tu non detti mentre l'audio esce dagli altoparlanti.
+
+
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_01.wav \
+--seconds 10 \
+--text "Questa mattina ho chiuso la finestra perché il traffico faceva troppo rumore."
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_02.wav \
+--seconds 10 \
+--text "Giulia sceglie cinque file dal progetto, poi li copia nella cartella azzurra."
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_03.wav \
+--seconds 10 \
+--text "Prendi il microfono blu, collegalo al computer e verifica che il volume sia stabile."
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_04.wav \
+--seconds 10 \
+--text "Mentre scrivo un messaggio, la ventola gira piano e la tastiera scatta velocemente."
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_05.wav \
+--seconds 10 \
+--text "L’ingegnere aggiorna il modello locale e controlla qualità, velocità, memoria e spazio."
+
+cargo run --release --no-default-features -- capture \
+bench/samples/mic/keyboard/it_03.wav \
+--seconds 10 \
+--text "Prendi il microfono blu, collegalo al computer e verifica che il volume sia stabile."
+
