@@ -1,0 +1,31 @@
+sample_id	corpus	scenario	session	device	speaker	sample_rate_hz	duration_secs	wav	reference
+historical-de_1	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	17.9700	bench/samples/de_1.wav	bench/samples/de_1.txt
+historical-de_2	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	14.3500	bench/samples/de_2.wav	bench/samples/de_2.txt
+historical-de_3	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	16.4600	bench/samples/de_3.wav	bench/samples/de_3.txt
+historical-en_1	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	3.5050	bench/samples/en_1.wav	bench/samples/en_1.txt
+historical-en_2	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	14.2250	bench/samples/en_2.wav	bench/samples/en_2.txt
+historical-en_3	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	5.0250	bench/samples/en_3.wav	bench/samples/en_3.txt
+historical-es_1	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	16.2700	bench/samples/es_1.wav	bench/samples/es_1.txt
+historical-es_2	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	18.6200	bench/samples/es_2.wav	bench/samples/es_2.txt
+historical-es_3	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	17.8600	bench/samples/es_3.wav	bench/samples/es_3.txt
+historical-fr_1	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	16.4900	bench/samples/fr_1.wav	bench/samples/fr_1.txt
+historical-fr_2	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	19.3000	bench/samples/fr_2.wav	bench/samples/fr_2.txt
+historical-fr_3	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	12.6600	bench/samples/fr_3.wav	bench/samples/fr_3.txt
+historical-it_1	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	16.9300	bench/samples/it_1.wav	bench/samples/it_1.txt
+historical-it_2	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	19.7100	bench/samples/it_2.wav	bench/samples/it_2.txt
+historical-it_3	historical-clean	historical	legacy-01	unknown	anonymous-legacy	16000	12.0100	bench/samples/it_3.wav	bench/samples/it_3.txt
+v2-quiet-it_01	mic-v2	quiet	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/quiet/it_01.wav	bench/samples/mic/v2/raw/quiet/it_01.txt
+v2-quiet-it_02	mic-v2	quiet	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/quiet/it_02.wav	bench/samples/mic/v2/raw/quiet/it_02.txt
+v2-quiet-it_03	mic-v2	quiet	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/quiet/it_03.wav	bench/samples/mic/v2/raw/quiet/it_03.txt
+v2-quiet-it_04	mic-v2	quiet	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/quiet/it_04.wav	bench/samples/mic/v2/raw/quiet/it_04.txt
+v2-quiet-it_05	mic-v2	quiet	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/quiet/it_05.wav	bench/samples/mic/v2/raw/quiet/it_05.txt
+v2-fan-it_01	mic-v2	fan	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/fan/it_01.wav	bench/samples/mic/v2/raw/fan/it_01.txt
+v2-fan-it_02	mic-v2	fan	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/fan/it_02.wav	bench/samples/mic/v2/raw/fan/it_02.txt
+v2-fan-it_03	mic-v2	fan	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/fan/it_03.wav	bench/samples/mic/v2/raw/fan/it_03.txt
+v2-fan-it_04	mic-v2	fan	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/fan/it_04.wav	bench/samples/mic/v2/raw/fan/it_04.txt
+v2-fan-it_05	mic-v2	fan	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/fan/it_05.wav	bench/samples/mic/v2/raw/fan/it_05.txt
+v2-keyboard-it_01	mic-v2	keyboard	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/keyboard/it_01.wav	bench/samples/mic/v2/raw/keyboard/it_01.txt
+v2-keyboard-it_02	mic-v2	keyboard	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/keyboard/it_02.wav	bench/samples/mic/v2/raw/keyboard/it_02.txt
+v2-keyboard-it_03	mic-v2	keyboard	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/keyboard/it_03.wav	bench/samples/mic/v2/raw/keyboard/it_03.txt
+v2-keyboard-it_04	mic-v2	keyboard	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/keyboard/it_04.wav	bench/samples/mic/v2/raw/keyboard/it_04.txt
+v2-keyboard-it_05	mic-v2	keyboard	v2-2026-08-04	Family 17h/19h HD Audio Controller Stereo analogico	anonymous-01	16000	9.8987	bench/samples/mic/v2/raw/keyboard/it_05.wav	bench/samples/mic/v2/raw/keyboard/it_05.txt

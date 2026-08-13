@@ -1,0 +1,12 @@
+[package]
+name = "grunt-bone-rnnoise-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+hound = "3.5"
+nnnoiseless = { version = "=0.5.2", default-features = false }
+rubato = "4.0.0"
+

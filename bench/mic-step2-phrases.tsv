@@ -1,0 +1,11 @@
+phrase_id	split	text
+it_01	fixed	Questa mattina ho chiuso la finestra perché il traffico faceva troppo rumore.
+it_02	fixed	Giulia sceglie cinque file dal progetto, poi li copia nella cartella azzurra.
+it_03	fixed	Prendi il microfono blu, collegalo al computer e verifica che il volume sia stabile.
+it_04	fixed	Mentre scrivo un messaggio, la ventola gira piano e la tastiera scatta velocemente.
+it_05	fixed	L’ingegnere aggiorna il modello locale e controlla qualità, velocità, memoria e spazio.
+it_06	holdout	Sofia prepara quattro tazze di tè, chiude la porta e appoggia il vassoio sul tavolo.
+it_07	holdout	Nel vecchio giardino, tre foglie gialle cadono vicino alla fontana di pietra.
+it_08	holdout	Domani porteremo zaini leggeri, giacche impermeabili e una piccola bussola rossa.
+it_09	holdout	Puoi verificare il numero trentasette, correggere l’indirizzo e salvare la ricevuta?
+it_10	holdout	Quando il segnale torna stabile, avvia la ricerca e descrivi chiaramente ogni risultato.
