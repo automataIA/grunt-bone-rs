@@ -56,6 +56,8 @@ Section "Grunt Bone" SecMain
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File /oname=grunt-bone-rs.exe "${BINARY}"
+  File "../../LICENSE-MIT"
+  File "../../LICENSE-APACHE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Grunt Bone"
@@ -80,6 +82,8 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\Grunt Bone"
 
   Delete "$INSTDIR\grunt-bone-rs.exe"
+  Delete "$INSTDIR\LICENSE-MIT"
+  Delete "$INSTDIR\LICENSE-APACHE"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

@@ -169,12 +169,12 @@ impl Recorder {
 
     fn start_on_host(host: &cpal::Host, input_device: &str, low_latency: bool) -> Result<Self> {
         let device = select_input_device(host, input_device)?;
-        let mut config = device
+        let config = device
             .default_input_config()
             .context("no default input config for device")?;
 
         #[cfg(target_os = "linux")]
-        {
+        let config = {
             if config.sample_format() == cpal::SampleFormat::F32
                 && let Ok(mut supported) = device.supported_input_configs()
                 && let Some(c) = supported.find(|c| c.sample_format() == cpal::SampleFormat::I16)
@@ -187,9 +187,11 @@ impl Recorder {
                 } else {
                     max
                 };
-                config = c.with_sample_rate(rate);
+                c.with_sample_rate(rate)
+            } else {
+                config
             }
-        }
+        };
         let device_name = device
             .description()
             .map(|d| d.name().to_string())
@@ -396,7 +398,11 @@ impl Recorder {
 }
 
 fn preferred_input_host() -> cpal::Host {
-    cpal::host_from_id(cpal::HostId::PulseAudio).unwrap_or_else(|_| cpal::default_host())
+    #[cfg(target_os = "linux")]
+    if let Ok(host) = cpal::host_from_id(cpal::HostId::PulseAudio) {
+        return host;
+    }
+    cpal::default_host()
 }
 
 fn device_name(device: &cpal::Device) -> Option<String> {

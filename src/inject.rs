@@ -5,7 +5,9 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use arboard::Clipboard;
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
-use tracing::{info, warn};
+use tracing::info;
+#[cfg(target_os = "linux")]
+use tracing::warn;
 
 /// How text is delivered to the focused application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,7 @@ pub fn press_enter() -> Result<()> {
 /// (`com.system76.CosmicTerm` → `cosmicterm`), lowercased. In a terminal —
 /// and in readline inside it — Ctrl+V is `quoted-insert`, which eats the
 /// dictation instead of pasting it; there the paste shortcut is Ctrl+Shift+V.
+#[cfg(any(target_os = "linux", test))]
 const TERMINAL_APPS: &[&str] = &[
     "cosmicterm",
     "alacritty",
@@ -111,6 +114,7 @@ pub fn set_terminal_apps(apps: Vec<String>) {
 }
 
 /// True when `app_id` belongs to a terminal emulator.
+#[cfg(any(target_os = "linux", test))]
 fn is_terminal(app_id: &str, extra: &[String]) -> bool {
     let id = app_id.to_lowercase();
     if extra.iter().any(|a| a.to_lowercase() == id) {

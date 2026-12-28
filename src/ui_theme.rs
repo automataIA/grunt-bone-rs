@@ -278,8 +278,8 @@ fn visuals_for(p: &Palette) -> Visuals {
 
 /// Add DejaVu Sans (when installed on Linux) as a Proportional fallback so
 /// symbols (…, →) and non-Latin scripts in translations never render as tofu.
+#[cfg(target_os = "linux")]
 fn install_symbol_fallback_font(ctx: &egui::Context) {
-    #[cfg(target_os = "linux")]
     if let Ok(bytes) = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") {
         ctx.add_font(egui::FontInsert::new(
             "dejavu-fallback",
@@ -300,6 +300,7 @@ fn install_symbol_fallback_font(ctx: &egui::Context) {
 
 /// Apply the theme and base typography to the egui context once at startup.
 pub fn apply(ctx: &egui::Context, mode: Mode) {
+    #[cfg(target_os = "linux")]
     install_symbol_fallback_font(ctx);
     let p = palette(mode);
     ctx.set_theme(if mode.is_dark() {
@@ -320,7 +321,6 @@ pub fn apply(ctx: &egui::Context, mode: Mode) {
 
 /// Detect OS theme once and apply it.
 pub fn setup(ctx: &egui::Context) -> Mode {
-    install_symbol_fallback_font(ctx);
     let mode = detect_mode();
     apply(ctx, mode);
     mode

@@ -35,7 +35,8 @@ if [[ -n "$make_dmg" && "$make_dmg" != "--dmg" ]]; then
 fi
 
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-icon="$script_dir/../../assets/icon.icns"
+repo_root=$(cd -- "$script_dir/../.." && pwd)
+icon="$repo_root/assets/icon.icns"
 if [[ ! -f "$icon" ]]; then
     echo "Missing application icon: $icon" >&2
     exit 1
@@ -52,6 +53,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$binary" "$app/Contents/MacOS/grunt-bone-rs"
 install -m 644 "$icon" "$app/Contents/Resources/icon.icns"
+install -m 644 "$repo_root/LICENSE-MIT" "$repo_root/LICENSE-APACHE" "$app/Contents/Resources/"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
