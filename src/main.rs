@@ -56,6 +56,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[derive(Parser)]
 #[command(
     name = "grunt-bone-rs",
+    version,
     about = "Offline push-to-talk dictation (Parakeet TDT v3)"
 )]
 struct Cli {
