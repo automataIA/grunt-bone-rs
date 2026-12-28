@@ -177,14 +177,13 @@ The official Linux CPU artifact is one executable and needs no CUDA or Vulkan
 runtime. It is dynamically linked to the desktop libraries normally supplied by
 the distribution: glibc/libstdc++, GTK 3, X11/Wayland, xkbcommon and ALSA. It is
 therefore portable across compatible desktop distributions, but it is not a
-fully static ELF. CI builds it on Ubuntu 22.04 to avoid needlessly raising the
-glibc baseline and rejects a requirement newer than glibc 2.35;
+fully static ELF. CI builds it on Ubuntu 24.04 and limits the glibc requirement to 2.39.
 `scripts/audit-linux-release.sh` also reports the actual symbol baseline and
 rejects missing libraries, GPU runtime links and embedded RPATHs before
 packaging. Official Linux artifacts are currently x86-64 only: ARM64 is not
 promised until it has its own build and native runtime tests.
-CI builds and audits the CPU artifact on Ubuntu 22.04, then downloads and runs
-that exact artifact on Ubuntu 24.04; releases wait for both jobs. A stable tag
+CI builds and audits the CPU artifact, then installs and runs that exact package
+on a separate Ubuntu 24.04 runner. A stable tag
 named `vMAJOR.MINOR.PATCH` triggers `.github/workflows/release.yml` only when it
 exactly matches the package version in `Cargo.toml`. The release contains a
 portable Linux tarball with `install-user.sh` (which also writes the

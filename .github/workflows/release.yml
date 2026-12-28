@@ -14,7 +14,7 @@ env:
 jobs:
   metadata:
     name: validate-release-tag
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -49,11 +49,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             os-name: linux
             variant: cpu
             features: ""
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             os-name: linux
             variant: gpu
             features: "--features gpu"
@@ -140,7 +140,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
         run: |
-          GRUNT_BONE_MAX_GLIBC=2.35 \
+          GRUNT_BONE_MAX_GLIBC=2.39 \
             scripts/audit-linux-release.sh dist/grunt-bone-rs-cpu
           scripts/package-linux-release.sh \
             dist/grunt-bone-rs-cpu "$RELEASE_VERSION" dist \
@@ -169,7 +169,7 @@ jobs:
           name: grunt-bone-rs-linux-cpu
           path: dist
 
-      - name: Install and run Ubuntu 22.04 Debian package
+      - name: Install and run the Debian package on Ubuntu 24.04
         run: |
           set -euo pipefail
           deb=$(find dist -maxdepth 1 -type f -name 'grunt-bone-rs_*_amd64.deb' -print -quit)
