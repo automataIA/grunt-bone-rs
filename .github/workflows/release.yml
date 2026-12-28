@@ -172,7 +172,7 @@ jobs:
       - name: Install and run the Debian package on Ubuntu 24.04
         run: |
           set -euo pipefail
-          deb=$(find dist -maxdepth 1 -type f -name 'grunt-bone-rs_*_amd64.deb' -print -quit)
+          deb=$(find "$PWD/dist" -maxdepth 1 -type f -name 'grunt-bone-rs_*_amd64.deb' -print -quit)
           if [[ -z "$deb" ]]; then
             echo "Linux Debian package not found" >&2
             exit 1
