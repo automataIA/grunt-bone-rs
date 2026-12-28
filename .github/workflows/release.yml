@@ -91,6 +91,11 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+      - name: Prepare Windows CPU runtime
+        if: runner.os == 'Windows' && matrix.variant == 'cpu'
+        shell: pwsh
+        run: ./packaging/windows/prepare-onnxruntime.ps1
+
       - name: Build locked release
         run: cargo build --locked --release ${{ matrix.features }}
 
@@ -103,6 +108,11 @@ jobs:
             cp target/release/grunt-bone-rs.exe "dist/grunt-bone-rs-${{ matrix.variant }}.exe"
             if [[ "${{ matrix.variant }}" == "gpu" ]]; then
               find target/release -maxdepth 1 -type f -name '*.dll' -exec cp {} dist/ \;
+            else
+              ort_lib=$(cygpath -u "$ORT_LIB_LOCATION")
+              cp "$ort_lib"/onnxruntime*.dll dist/
+              cp "$ort_lib/../LICENSE" dist/LICENSE-ONNXRUNTIME
+              cp "$ort_lib/../ThirdPartyNotices.txt" dist/ThirdPartyNotices-ONNXRUNTIME.txt
             fi
           else
             cp target/release/grunt-bone-rs "dist/grunt-bone-rs-${{ matrix.variant }}"

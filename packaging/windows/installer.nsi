@@ -13,6 +13,9 @@ Unicode true
 !ifndef OUTPUT
   !error "Pass -DOUTPUT=<path-to-installer.exe>"
 !endif
+!ifndef ORT_LIB_DIR
+  !error "Pass -DORT_LIB_DIR=<path-to-onnxruntime-lib-directory>"
+!endif
 
 !define PRODUCT_NAME "Grunt Bone"
 !define PRODUCT_PUBLISHER "Grunt Bone"
@@ -56,6 +59,10 @@ Section "Grunt Bone" SecMain
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File /oname=grunt-bone-rs.exe "${BINARY}"
+  File "${ORT_LIB_DIR}\onnxruntime.dll"
+  File "${ORT_LIB_DIR}\onnxruntime_providers_shared.dll"
+  File /oname=LICENSE-ONNXRUNTIME "${ORT_LIB_DIR}\..\LICENSE"
+  File /oname=ThirdPartyNotices-ONNXRUNTIME.txt "${ORT_LIB_DIR}\..\ThirdPartyNotices.txt"
   File "../../LICENSE-MIT"
   File "../../LICENSE-APACHE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -82,6 +89,10 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\Grunt Bone"
 
   Delete "$INSTDIR\grunt-bone-rs.exe"
+  Delete "$INSTDIR\onnxruntime.dll"
+  Delete "$INSTDIR\onnxruntime_providers_shared.dll"
+  Delete "$INSTDIR\LICENSE-ONNXRUNTIME"
+  Delete "$INSTDIR\ThirdPartyNotices-ONNXRUNTIME.txt"
   Delete "$INSTDIR\LICENSE-MIT"
   Delete "$INSTDIR\LICENSE-APACHE"
   Delete "$INSTDIR\uninstall.exe"
