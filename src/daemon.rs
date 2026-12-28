@@ -1762,162 +1762,6 @@ fn persist(apply: impl FnOnce(&mut Config)) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        AUTO_STOP_MIN_MS, Route, SilenceWatch, WorkerMsg, dictation_error, ensure_loaded,
-        error_line, is_tap, prepare_microphone_audio, route,
-    };
-    use crate::commands::PostAction;
-    use crate::inject::InjectMode;
-    use std::borrow::Cow;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn noise_reduction_failure_falls_back_to_original_audio() {
-        let samples = [0.1, f32::NAN, -0.1];
-        let prepared = prepare_microphone_audio(&samples, true);
-        assert!(matches!(prepared, Cow::Borrowed(_)));
-        assert_eq!(prepared.as_ptr(), samples.as_ptr());
-    }
-
-    #[test]
-    fn only_pasteable_text_with_a_pill_is_suggested() {
-        for has_pill in [false, true] {
-            for mode in [InjectMode::Paste, InjectMode::ClipboardOnly] {
-                for text in ["", "buongiorno"] {
-                    for action in [
-                        PostAction::None,
-                        PostAction::PressEnter,
-                        PostAction::Discard,
-                    ] {
-                        let expected = match action {
-                            PostAction::Discard => Route::Drop,
-                            _ if has_pill && mode == InjectMode::Paste && !text.is_empty() => {
-                                Route::Suggest
-                            }
-                            _ => Route::Deliver,
-                        };
-                        assert_eq!(
-                            route(has_pill, mode, text, action),
-                            expected,
-                            "{has_pill} {mode:?} {text:?} {action:?}"
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn error_messages_are_translated_and_fit_on_one_line() {
-        let _guard = crate::locale::locale_test_guard();
-        for key in [
-            "error.microphone",
-            "error.model",
-            "error.transcription",
-            "error.transcription_note",
-        ] {
-            assert_ne!(rust_i18n::t!(key), key);
-        }
-        assert_eq!(error_line("one\ntwo \\"), "error one\\ntwo \\\\");
-    }
-
-    #[test]
-    fn a_failed_model_load_is_retried_and_a_loaded_one_is_kept() {
-        let mut slot = None;
-        assert!(ensure_loaded::<u32>(&mut slot, || anyhow::bail!("no model")).is_none());
-        assert_eq!(ensure_loaded(&mut slot, || Ok(1)), Some(&mut 1));
-        assert_eq!(
-            ensure_loaded(&mut slot, || panic!("loaded twice")),
-            Some(&mut 1)
-        );
-    }
-
-    #[test]
-    fn a_failure_is_shown_only_when_nothing_is_left_to_deliver() {
-        let failed = Some("error.transcription");
-        assert_eq!(dictation_error(failed, ""), failed);
-        assert_eq!(dictation_error(failed, "buongiorno"), None);
-        // Silence transcribed without errors is not a failure.
-        assert_eq!(dictation_error(None, ""), None);
-    }
-
-    #[test]
-    fn a_gone_worker_leaves_nothing_processing() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(rx);
-        let processing = std::sync::atomic::AtomicBool::new(false);
-        // A take that reports nothing, so the test spawns no pill.
-        super::send_take(&tx, &processing, WorkerMsg::Deliver);
-        assert!(!processing.load(std::sync::atomic::Ordering::Relaxed));
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn a_tap_is_measured_from_the_press_not_from_the_microphone() {
-        let pressed = Instant::now();
-        let ms = |n| pressed + Duration::from_millis(n);
-        // Quick tap while the microphone takes 2 s to open.
-        assert!(is_tap(pressed, ms(100), ms(2000)));
-        // A real hold that released just after the microphone opened.
-        assert!(!is_tap(pressed, ms(600), ms(500)));
-    }
-
-    #[test]
-    fn auto_stop_is_off_by_default_and_below_the_floor() {
-        let now = Instant::now();
-        for configured in [0, AUTO_STOP_MIN_MS - 1] {
-            let mut watch = SilenceWatch::new(configured, now);
-            assert!(!watch.poll(0.5, now));
-            assert!(!watch.poll(0.0, now + Duration::from_secs(60)));
-        }
-    }
-
-    #[test]
-    fn auto_stop_fires_only_after_speech_then_silence() {
-        let now = Instant::now();
-        let mut watch = SilenceWatch::new(1500, now);
-        // Silence from the start (muted mic) never closes the take.
-        assert!(!watch.poll(0.0, now + Duration::from_secs(10)));
-        // Speech arms it, and only the configured tail closes it.
-        assert!(!watch.poll(0.4, now + Duration::from_secs(11)));
-        assert!(!watch.poll(0.0, now + Duration::from_millis(12_400)));
-        assert!(watch.poll(0.0, now + Duration::from_millis(12_500)));
-    }
-
-    #[test]
-    fn a_pause_inside_speech_restarts_the_tail() {
-        let now = Instant::now();
-        let mut watch = SilenceWatch::new(1000, now);
-        assert!(!watch.poll(0.4, now));
-        assert!(!watch.poll(0.0, now + Duration::from_millis(900)));
-        assert!(!watch.poll(0.4, now + Duration::from_millis(950)));
-        assert!(!watch.poll(0.0, now + Duration::from_millis(1900)));
-        assert!(watch.poll(0.0, now + Duration::from_millis(1950)));
-    }
-
-    #[test]
-    fn quiet_room_noise_under_a_loud_take_counts_as_silence() {
-        let now = Instant::now();
-        let mut watch = SilenceWatch::new(1000, now);
-        assert!(!watch.poll(0.5, now)); // speech peak
-        // 2% of the peak is noise, not voice, even though it is audible.
-        assert!(watch.poll(0.01, now + Duration::from_secs(2)));
-    }
-
-    #[test]
-    fn a_take_quieter_than_the_floor_never_auto_stops() {
-        let now = Instant::now();
-        let mut watch = SilenceWatch::new(1000, now);
-        // Nothing here clears VOICE_FLOOR, so the watchdog stays disarmed
-        // rather than cutting a take on a barely-audible input: the cost
-        // of the absolute floor is a missed auto-stop, never a lost take.
-        assert!(!watch.poll(0.008, now));
-        assert!(!watch.poll(0.001, now + Duration::from_secs(5)));
-    }
-}
-
 /// UI handles a dictation state change needs to touch.
 struct UiCtx<'a> {
     hotkeys: &'a GlobalHotKeyManager,
@@ -2410,4 +2254,160 @@ fn tray_icon_image(state: IconState) -> Icon {
         }
     }
     Icon::from_rgba(rgba, TRAY_SIZE, TRAY_SIZE).expect("static icon dimensions are valid")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AUTO_STOP_MIN_MS, Route, SilenceWatch, WorkerMsg, dictation_error, ensure_loaded,
+        error_line, is_tap, prepare_microphone_audio, route,
+    };
+    use crate::commands::PostAction;
+    use crate::inject::InjectMode;
+    use std::borrow::Cow;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn noise_reduction_failure_falls_back_to_original_audio() {
+        let samples = [0.1, f32::NAN, -0.1];
+        let prepared = prepare_microphone_audio(&samples, true);
+        assert!(matches!(prepared, Cow::Borrowed(_)));
+        assert_eq!(prepared.as_ptr(), samples.as_ptr());
+    }
+
+    #[test]
+    fn only_pasteable_text_with_a_pill_is_suggested() {
+        for has_pill in [false, true] {
+            for mode in [InjectMode::Paste, InjectMode::ClipboardOnly] {
+                for text in ["", "buongiorno"] {
+                    for action in [
+                        PostAction::None,
+                        PostAction::PressEnter,
+                        PostAction::Discard,
+                    ] {
+                        let expected = match action {
+                            PostAction::Discard => Route::Drop,
+                            _ if has_pill && mode == InjectMode::Paste && !text.is_empty() => {
+                                Route::Suggest
+                            }
+                            _ => Route::Deliver,
+                        };
+                        assert_eq!(
+                            route(has_pill, mode, text, action),
+                            expected,
+                            "{has_pill} {mode:?} {text:?} {action:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn error_messages_are_translated_and_fit_on_one_line() {
+        let _guard = crate::locale::locale_test_guard();
+        for key in [
+            "error.microphone",
+            "error.model",
+            "error.transcription",
+            "error.transcription_note",
+        ] {
+            assert_ne!(rust_i18n::t!(key), key);
+        }
+        assert_eq!(error_line("one\ntwo \\"), "error one\\ntwo \\\\");
+    }
+
+    #[test]
+    fn a_failed_model_load_is_retried_and_a_loaded_one_is_kept() {
+        let mut slot = None;
+        assert!(ensure_loaded::<u32>(&mut slot, || anyhow::bail!("no model")).is_none());
+        assert_eq!(ensure_loaded(&mut slot, || Ok(1)), Some(&mut 1));
+        assert_eq!(
+            ensure_loaded(&mut slot, || panic!("loaded twice")),
+            Some(&mut 1)
+        );
+    }
+
+    #[test]
+    fn a_failure_is_shown_only_when_nothing_is_left_to_deliver() {
+        let failed = Some("error.transcription");
+        assert_eq!(dictation_error(failed, ""), failed);
+        assert_eq!(dictation_error(failed, "buongiorno"), None);
+        // Silence transcribed without errors is not a failure.
+        assert_eq!(dictation_error(None, ""), None);
+    }
+
+    #[test]
+    fn a_gone_worker_leaves_nothing_processing() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(rx);
+        let processing = std::sync::atomic::AtomicBool::new(false);
+        // A take that reports nothing, so the test spawns no pill.
+        super::send_take(&tx, &processing, WorkerMsg::Deliver);
+        assert!(!processing.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_tap_is_measured_from_the_press_not_from_the_microphone() {
+        let pressed = Instant::now();
+        let ms = |n| pressed + Duration::from_millis(n);
+        // Quick tap while the microphone takes 2 s to open.
+        assert!(is_tap(pressed, ms(100), ms(2000)));
+        // A real hold that released just after the microphone opened.
+        assert!(!is_tap(pressed, ms(600), ms(500)));
+    }
+
+    #[test]
+    fn auto_stop_is_off_by_default_and_below_the_floor() {
+        let now = Instant::now();
+        for configured in [0, AUTO_STOP_MIN_MS - 1] {
+            let mut watch = SilenceWatch::new(configured, now);
+            assert!(!watch.poll(0.5, now));
+            assert!(!watch.poll(0.0, now + Duration::from_secs(60)));
+        }
+    }
+
+    #[test]
+    fn auto_stop_fires_only_after_speech_then_silence() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1500, now);
+        // Silence from the start (muted mic) never closes the take.
+        assert!(!watch.poll(0.0, now + Duration::from_secs(10)));
+        // Speech arms it, and only the configured tail closes it.
+        assert!(!watch.poll(0.4, now + Duration::from_secs(11)));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(12_400)));
+        assert!(watch.poll(0.0, now + Duration::from_millis(12_500)));
+    }
+
+    #[test]
+    fn a_pause_inside_speech_restarts_the_tail() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        assert!(!watch.poll(0.4, now));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(900)));
+        assert!(!watch.poll(0.4, now + Duration::from_millis(950)));
+        assert!(!watch.poll(0.0, now + Duration::from_millis(1900)));
+        assert!(watch.poll(0.0, now + Duration::from_millis(1950)));
+    }
+
+    #[test]
+    fn quiet_room_noise_under_a_loud_take_counts_as_silence() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        assert!(!watch.poll(0.5, now)); // speech peak
+        // 2% of the peak is noise, not voice, even though it is audible.
+        assert!(watch.poll(0.01, now + Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn a_take_quieter_than_the_floor_never_auto_stops() {
+        let now = Instant::now();
+        let mut watch = SilenceWatch::new(1000, now);
+        // Nothing here clears VOICE_FLOOR, so the watchdog stays disarmed
+        // rather than cutting a take on a barely-audible input: the cost
+        // of the absolute floor is a missed auto-stop, never a lost take.
+        assert!(!watch.poll(0.008, now));
+        assert!(!watch.poll(0.001, now + Duration::from_secs(5)));
+    }
 }
