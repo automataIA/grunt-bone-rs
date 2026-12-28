@@ -80,7 +80,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             desktop-file-utils libgtk-3-dev libayatana-appindicator3-dev \
-            libasound2-dev libxdo-dev libxkbcommon-dev libwayland-dev \
+            libasound2-dev libpulse-dev libxdo-dev libxkbcommon-dev libwayland-dev \
             libfontconfig1-dev libssl-dev
 
       - name: Release quality gate
@@ -91,10 +91,25 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
-      - name: Prepare Windows CPU runtime
-        if: runner.os == 'Windows' && matrix.variant == 'cpu'
+      - name: Prepare Windows ONNX Runtime
+        if: runner.os == 'Windows'
         shell: pwsh
-        run: ./packaging/windows/prepare-onnxruntime.ps1
+        run: ./packaging/windows/prepare-onnxruntime.ps1 -Cuda:('${{ matrix.variant }}' -eq 'gpu')
+
+      - name: Prepare Linux CUDA ONNX Runtime
+        if: runner.os == 'Linux' && matrix.variant == 'gpu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime=onnxruntime-linux-x64-gpu-1.24.2
+          archive="$RUNNER_TEMP/$runtime.tgz"
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/$runtime.tgz" \
+            --output "$archive"
+          echo "bcb42da041f42192e5579de175f7410313c114740a611e230afe9d79be65cc49  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "ORT_LIB_LOCATION=$RUNNER_TEMP/$runtime/lib" >> "$GITHUB_ENV"
+          echo "ORT_PREFER_DYNAMIC_LINK=1" >> "$GITHUB_ENV"
 
       - name: Build locked release
         run: cargo build --locked --release ${{ matrix.features }}
@@ -106,19 +121,17 @@ jobs:
           mkdir -p dist
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             cp target/release/grunt-bone-rs.exe "dist/grunt-bone-rs-${{ matrix.variant }}.exe"
-            if [[ "${{ matrix.variant }}" == "gpu" ]]; then
-              find target/release -maxdepth 1 -type f -name '*.dll' -exec cp {} dist/ \;
-            else
-              ort_lib=$(cygpath -u "$ORT_LIB_LOCATION")
-              cp "$ort_lib"/onnxruntime*.dll dist/
-              cp "$ort_lib/../LICENSE" dist/LICENSE-ONNXRUNTIME
-              cp "$ort_lib/../ThirdPartyNotices.txt" dist/ThirdPartyNotices-ONNXRUNTIME.txt
-            fi
+            ort_lib=$(cygpath -u "$ORT_LIB_LOCATION")
+            cp "$ort_lib"/onnxruntime*.dll dist/
+            cp "$ort_lib/../LICENSE" dist/LICENSE-ONNXRUNTIME
+            cp "$ort_lib/../ThirdPartyNotices.txt" dist/ThirdPartyNotices-ONNXRUNTIME.txt
           else
             cp target/release/grunt-bone-rs "dist/grunt-bone-rs-${{ matrix.variant }}"
             chmod +x "dist/grunt-bone-rs-${{ matrix.variant }}"
             if [[ "${{ matrix.variant }}" == "gpu" ]]; then
-              find target/release -maxdepth 1 -type f -name 'libonnxruntime*.so*' -exec cp {} dist/ \;
+              cp -L "$ORT_LIB_LOCATION"/libonnxruntime*.so* dist/
+              cp "$ORT_LIB_LOCATION/../LICENSE" dist/LICENSE-ONNXRUNTIME
+              cp "$ORT_LIB_LOCATION/../ThirdPartyNotices.txt" dist/ThirdPartyNotices-ONNXRUNTIME.txt
             fi
           fi
 
