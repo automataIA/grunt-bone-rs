@@ -77,7 +77,7 @@ jobs:
           $binary = Join-Path $PWD 'target\release\grunt-bone-rs.exe'
           $icon = Join-Path $PWD 'assets\icon.ico'
           $installer = Join-Path $PWD "desktop-dist\grunt-bone-rs-$env:PACKAGE_VERSION-windows-x64-setup.exe"
-          & $nsis "/DVERSION=$env:PACKAGE_VERSION" "/DBINARY=$binary" "/DICON=$icon" "/DOUTPUT=$installer" "/DORT_LIB_DIR=$env:ORT_LIB_LOCATION" 'packaging\windows\installer.nsi'
+          & $nsis "/DVERSION=$env:PACKAGE_VERSION" "/DBINARY=$binary" "/DICON=$icon" "/DOUTPUT=$installer" "/DORT_LIB_DIR=$env:ORT_LIB_LOCATION" "/DLICENSE_DIR=$env:GITHUB_WORKSPACE" 'packaging\windows\installer.nsi'
           if ($LASTEXITCODE -ne 0) { throw 'NSIS packaging failed' }
 
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Grunt Bone'

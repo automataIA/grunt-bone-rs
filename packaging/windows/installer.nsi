@@ -16,6 +16,9 @@ Unicode true
 !ifndef ORT_LIB_DIR
   !error "Pass -DORT_LIB_DIR=<path-to-onnxruntime-lib-directory>"
 !endif
+!ifndef LICENSE_DIR
+  !error "Pass -DLICENSE_DIR=<path-to-project-licenses>"
+!endif
 
 !define PRODUCT_NAME "Grunt Bone"
 !define PRODUCT_PUBLISHER "Grunt Bone"
@@ -63,8 +66,8 @@ Section "Grunt Bone" SecMain
   File "${ORT_LIB_DIR}\onnxruntime_providers_shared.dll"
   File /oname=LICENSE-ONNXRUNTIME "${ORT_LIB_DIR}\..\LICENSE"
   File /oname=ThirdPartyNotices-ONNXRUNTIME.txt "${ORT_LIB_DIR}\..\ThirdPartyNotices.txt"
-  File "../../LICENSE-MIT"
-  File "../../LICENSE-APACHE"
+  File "${LICENSE_DIR}\LICENSE-MIT"
+  File "${LICENSE_DIR}\LICENSE-APACHE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Grunt Bone"
