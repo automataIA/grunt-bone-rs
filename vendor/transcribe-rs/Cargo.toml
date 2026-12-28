@@ -267,9 +267,15 @@ optional = true
 version = "1.21.3"
 optional = true
 
-[dependencies.ort]
+[target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies.ort]
 version = "=2.0.0-rc.12"
 optional = true
+
+[target.'cfg(all(target_os = "macos", target_arch = "x86_64"))'.dependencies.ort]
+version = "=2.0.0-rc.12"
+optional = true
+default-features = false
+features = ["std", "ndarray", "tracing", "api-23"]
 
 [dependencies.regex]
 version = "1.11.2"

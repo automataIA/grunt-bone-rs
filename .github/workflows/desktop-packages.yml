@@ -54,6 +54,11 @@ jobs:
         shell: pwsh
         run: ./packaging/windows/prepare-onnxruntime.ps1
 
+      - name: Prepare Intel macOS CPU runtime
+        if: matrix.platform == 'macos-x86_64'
+        shell: bash
+        run: bash packaging/macos/prepare-onnxruntime-intel.sh
+
       - name: Build the CPU release
         run: cargo build --locked --release
 

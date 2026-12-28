@@ -55,6 +55,24 @@ install -m 755 "$binary" "$app/Contents/MacOS/grunt-bone-rs"
 install -m 644 "$icon" "$app/Contents/Resources/icon.icns"
 install -m 644 "$repo_root/LICENSE-MIT" "$repo_root/LICENSE-APACHE" "$app/Contents/Resources/"
 
+minimum_macos=12.0
+if [[ "$arch" == "x86_64" ]]; then
+    # Microsoft's Intel ONNX Runtime library targets macOS 13.4.
+    minimum_macos=13.4
+    lib_dir=${ORT_LIB_LOCATION:?Set ORT_LIB_LOCATION to the Intel ONNX Runtime lib directory}
+    runtime_id=$(otool -D "$lib_dir/libonnxruntime.dylib" | sed -n '2p')
+    if [[ "$runtime_id" != @rpath/libonnxruntime.*.dylib ]]; then
+        echo "Unexpected ONNX Runtime install name: $runtime_id" >&2
+        exit 1
+    fi
+    mkdir -p "$app/Contents/Frameworks"
+    framework="$app/Contents/Frameworks/${runtime_id##*/}"
+    install -m 755 "$lib_dir/libonnxruntime.dylib" "$framework"
+    install -m 644 "$lib_dir/../LICENSE" "$app/Contents/Resources/LICENSE-ONNXRUNTIME"
+    install -m 644 "$lib_dir/../ThirdPartyNotices.txt" "$app/Contents/Resources/ThirdPartyNotices-ONNXRUNTIME.txt"
+    codesign --force --sign - "$framework"
+fi
+
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -70,7 +88,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
     <key>CFBundleIconFile</key><string>icon</string>
-    <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <key>LSMinimumSystemVersion</key><string>$minimum_macos</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Grunt Bone uses the microphone while dictation is active.</string>
