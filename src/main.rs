@@ -22,10 +22,15 @@ mod history;
 mod inject;
 #[cfg(target_os = "linux")]
 mod inject_wayland;
+#[cfg(target_os = "linux")]
+mod inline_wayland;
 mod ipc;
+mod live_pill;
 mod locale;
 mod models;
 mod noise_reduction;
+#[cfg(feature = "ui")]
+mod setup_status;
 #[cfg(target_os = "linux")]
 mod shortcuts;
 mod streaming;
@@ -34,6 +39,10 @@ mod stt;
 mod toplevel;
 #[cfg(feature = "ui")]
 mod ui;
+#[cfg(feature = "ui")]
+mod ui_common;
+#[cfg(feature = "ui")]
+mod ui_theme;
 
 use std::path::{Path, PathBuf};
 
@@ -56,6 +65,10 @@ struct Cli {
     /// Force the ONNX Runtime CPU provider (useful as a benchmark baseline)
     #[arg(long, global = true)]
     cpu: bool,
+    /// Stream dictation at the caret, with Tab to confirm and Esc to cancel (experimental, Wayland)
+    #[cfg(target_os = "linux")]
+    #[arg(long)]
+    inline_suggestion: bool,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -123,6 +136,12 @@ enum Command {
         /// Open the dictation-history window instead
         #[arg(long)]
         history: bool,
+        /// Run the non-focusable live F8 dictation preview pill (internal: spawned
+        /// by the daemon, driven via stdin)
+        #[arg(long)]
+        live_pill: bool,
+        #[arg(long, hide = true, requires = "live_pill")]
+        capture_keys: bool,
     },
     /// Trigger an action via IPC (for Wayland global hotkeys)
     Trigger {
@@ -170,6 +189,11 @@ fn attach_parent_console() {}
 fn main() -> Result<()> {
     attach_parent_console();
     locale::init();
+
+    // Le build ufficiali di ONNX Runtime (1.29 su Linux) inviano telemetria a
+    // Microsoft: spenta, l'app lavora offline. Va letto prima dell'avvio di ORT.
+    // SAFETY: inizio main, nessun altro thread legge ancora l'ambiente.
+    unsafe { std::env::set_var("ORT_DISABLE_TELEMETRY", "1") };
 
     // Build Parakeet-Vulkan (load-dynamic): fai trovare la libonnxruntime
     // accanto all'eseguibile anche senza ORT_DYLIB_PATH né CWD giusta.
@@ -246,7 +270,15 @@ fn main() -> Result<()> {
             grunt,
             grunts,
             history,
-        }) => cmd_ui(grunt, grunts, history),
+            live_pill,
+            capture_keys,
+        }) => {
+            if live_pill {
+                live_pill::run(capture_keys)
+            } else {
+                cmd_ui(grunt, grunts, history)
+            }
+        }
         Some(Command::Trigger { action }) => {
             let cmd = match action.as_str() {
                 "dictation" => ipc::IpcCommand::Dictation,
@@ -270,7 +302,11 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             let (config, first_run) = config::load_or_init()?;
-            daemon::run(config, first_run, acceleration)
+            #[cfg(target_os = "linux")]
+            let inline_suggestion = cli.inline_suggestion;
+            #[cfg(not(target_os = "linux"))]
+            let inline_suggestion = false;
+            daemon::run(config, first_run, acceleration, inline_suggestion)
         }
     }
 }

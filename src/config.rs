@@ -67,6 +67,9 @@ pub struct Config {
     /// emulators are already built in; this only covers the exotic ones.
     /// Read once at daemon startup.
     pub terminal_apps: Vec<String>,
+    /// Keep the final text in the preview pill until Tab inserts it
+    /// (Esc discards it). Where the pill cannot ask, it pastes directly.
+    pub confirm_with_tab: bool,
     /// Personal dictionary: spoken form → written form, replaced
     /// case-insensitively on word boundaries after transcription
     /// (e.g. "parakeet" = "Parakeet TDT"). Kept last: TOML tables must
@@ -103,6 +106,7 @@ impl Default for Config {
             auto_stop_silence_ms: 0,
             streaming_commit: false,
             terminal_apps: Vec::new(),
+            confirm_with_tab: true,
             dictionary: BTreeMap::new(),
         }
     }
@@ -174,6 +178,16 @@ mod tests {
             parsed.stationary_noise_reduction,
             config.stationary_noise_reduction
         );
+    }
+
+    #[test]
+    fn confirm_with_tab_defaults_on_and_keeps_false() {
+        let old: Config = toml::from_str("clipboard_only = false").unwrap();
+        assert!(old.confirm_with_tab);
+        let off: Config = toml::from_str("confirm_with_tab = false").unwrap();
+        assert!(!off.confirm_with_tab);
+        let text = toml::to_string_pretty(&off).unwrap();
+        assert!(!toml::from_str::<Config>(&text).unwrap().confirm_with_tab);
     }
 
     #[test]

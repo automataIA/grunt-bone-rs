@@ -29,12 +29,12 @@ cargo build --release --features parakeet-vulkan
 
 # Copia le dipendenze runtime accanto al binario
 DEST="target/release"
-cp -v "$ORT_LIB/libonnxruntime.so.1.27.1" "$DEST/libonnxruntime.so"
+cp -vL "$ORT_LIB/libonnxruntime.so" "$DEST/libonnxruntime.so"
 cp -v "$EP_LIB" "$DEST/"
 
 echo ""
 echo "Built: $DEST/grunt-bone-rs"
-echo "  con: libonnxruntime.so (ORT 1.27.1)"
+echo "  con: libonnxruntime.so (ORT)"
 echo "       libonnxruntime_ep_vulkan.so (onnx-vulkan-rs)"
 echo ""
 echo "Test: RUST_LOG=info $DEST/grunt-bone-rs transcribe bench/samples/*.wav"

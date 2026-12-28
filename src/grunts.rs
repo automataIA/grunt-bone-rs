@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Datelike, Local};
+use chrono::Local;
 use serde::{Deserialize, Serialize};
 
 use crate::models;
@@ -73,31 +73,9 @@ pub fn remove(index: usize) -> Result<()> {
     Ok(())
 }
 
-/// Human date for the list: "Today, 14:30" / "Yesterday, 18:45" /
-/// "Mon 20 Jul, 09:00". Falls back to the raw string if it won't parse.
-pub fn display_date(rfc3339: &str) -> String {
-    let Ok(parsed) = DateTime::parse_from_rfc3339(rfc3339) else {
-        return rfc3339.to_string();
-    };
-    let local = parsed.with_timezone(&Local);
-    let today = Local::now().date_naive();
-    let date = local.date_naive();
-    let time = local.format("%H:%M");
-    if date == today {
-        format!("Today, {time}")
-    } else if today.pred_opt() == Some(date) {
-        format!("Yesterday, {time}")
-    } else if date.year() == today.year() {
-        format!("{}, {time}", local.format("%a %d %b"))
-    } else {
-        format!("{}, {time}", local.format("%d %b %Y"))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Duration, TimeZone};
 
     #[test]
     fn store_roundtrips() {
@@ -118,21 +96,5 @@ mod tests {
     fn empty_store_parses() {
         let parsed: Store = toml::from_str("").unwrap();
         assert!(parsed.grunts.is_empty());
-    }
-
-    #[test]
-    fn display_date_today_yesterday() {
-        let now = Local::now();
-        assert!(display_date(&now.to_rfc3339()).starts_with("Today, "));
-        let yesterday = now - Duration::days(1);
-        assert!(display_date(&yesterday.to_rfc3339()).starts_with("Yesterday, "));
-    }
-
-    #[test]
-    fn display_date_old_dates() {
-        // A fixed old date in the current year vs a past year.
-        let past_year = Local.with_ymd_and_hms(2020, 3, 14, 9, 26, 0).unwrap();
-        assert_eq!(display_date(&past_year.to_rfc3339()), "14 Mar 2020, 09:26");
-        assert_eq!(display_date("not-a-date"), "not-a-date");
     }
 }

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -150,7 +150,25 @@ impl Recorder {
     /// Open the configured input device (or the system default) and start capturing.
     pub fn start(input_device: &str) -> Result<Self> {
         let host = preferred_input_host();
-        let device = select_input_device(&host, input_device)?;
+        Self::start_on_host(&host, input_device, false)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn start_low_latency(input_device: &str) -> Result<Self> {
+        let host = preferred_input_host();
+        if host.id() == cpal::HostId::PulseAudio {
+            match Self::start_on_host(&host, input_device, true) {
+                Ok(recorder) => return Ok(recorder),
+                Err(e) => {
+                    warn!("low-latency input failed, retrying with the default buffer: {e:#}")
+                }
+            }
+        }
+        Self::start_on_host(&host, input_device, false)
+    }
+
+    fn start_on_host(host: &cpal::Host, input_device: &str, low_latency: bool) -> Result<Self> {
+        let device = select_input_device(host, input_device)?;
         let mut config = device
             .default_input_config()
             .context("no default input config for device")?;
@@ -186,23 +204,39 @@ impl Recorder {
 
         let sample_rate = config.sample_rate();
         let channels = config.channels();
-        let stream_config = config.config();
+        let mut stream_config = config.config();
+        if low_latency {
+            // CPAL uses this frame count to request a 20 ms PulseAudio fragment.
+            stream_config.buffer_size = cpal::BufferSize::Fixed(sample_rate / 50);
+        }
         let buf = Arc::new(Mutex::new(Vec::<f32>::new()));
         let level = Arc::new(AtomicU32::new(0));
         let received_samples = Arc::new(AtomicUsize::new(0));
+        let awaiting_first_sample = Arc::new(AtomicBool::new(false));
+        let count_samples = {
+            let received_samples = Arc::clone(&received_samples);
+            let awaiting_first_sample = Arc::clone(&awaiting_first_sample);
+            move |count: usize| {
+                if count != 0 && awaiting_first_sample.load(Ordering::Relaxed) {
+                    awaiting_first_sample.store(false, Ordering::Relaxed);
+                    debug!("first retained audio sample");
+                }
+                received_samples.fetch_add(count, Ordering::Release);
+            }
+        };
         let err_fn = |e| warn!("audio stream error: {e}");
 
         let stream = match config.sample_format() {
             cpal::SampleFormat::F32 => {
                 let buf = Arc::clone(&buf);
                 let level = Arc::clone(&level);
-                let received_samples = Arc::clone(&received_samples);
                 device.build_input_stream(
                     stream_config,
                     move |data: &[f32], _: &_| {
                         store_level(&level, data);
-                        buf.lock().unwrap().extend_from_slice(data);
-                        received_samples.fetch_add(data.len(), Ordering::Release);
+                        let mut locked = buf.lock().unwrap();
+                        locked.extend_from_slice(data);
+                        count_samples(data.len());
                     },
                     err_fn,
                     None,
@@ -211,7 +245,6 @@ impl Recorder {
             cpal::SampleFormat::I16 => {
                 let buf = Arc::clone(&buf);
                 let level = Arc::clone(&level);
-                let received_samples = Arc::clone(&received_samples);
                 device.build_input_stream(
                     stream_config,
                     move |data: &[i16], _: &_| {
@@ -219,7 +252,7 @@ impl Recorder {
                         let start = locked.len();
                         locked.extend(data.iter().map(|&s| s as f32 / i16::MAX as f32));
                         store_level(&level, &locked[start..]);
-                        received_samples.fetch_add(data.len(), Ordering::Release);
+                        count_samples(data.len());
                     },
                     err_fn,
                     None,
@@ -228,7 +261,6 @@ impl Recorder {
             cpal::SampleFormat::I32 => {
                 let buf = Arc::clone(&buf);
                 let level = Arc::clone(&level);
-                let received_samples = Arc::clone(&received_samples);
                 device.build_input_stream(
                     stream_config,
                     move |data: &[i32], _: &_| {
@@ -236,7 +268,7 @@ impl Recorder {
                         let start = locked.len();
                         locked.extend(data.iter().map(|&s| s as f32 / i32::MAX as f32));
                         store_level(&level, &locked[start..]);
-                        received_samples.fetch_add(data.len(), Ordering::Release);
+                        count_samples(data.len());
                     },
                     err_fn,
                     None,
@@ -256,10 +288,15 @@ impl Recorder {
             received_samples.load(Ordering::Acquire) >= warmup_samples,
             "microphone produced no audio during stream warm-up"
         );
-        buf.lock().unwrap().clear();
-        received_samples.store(0, Ordering::Release);
-        let started = Instant::now();
-        level.store(0.0_f32.to_bits(), Ordering::Relaxed);
+        let started = {
+            let mut locked = buf.lock().unwrap();
+            locked.clear();
+            received_samples.store(0, Ordering::Release);
+            level.store(0.0_f32.to_bits(), Ordering::Relaxed);
+            awaiting_first_sample
+                .store(tracing::enabled!(tracing::Level::DEBUG), Ordering::Relaxed);
+            Instant::now()
+        };
         info!(
             discarded_ms = INPUT_WARMUP.as_millis(),
             "input stream ready"

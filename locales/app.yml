@@ -60,15 +60,15 @@ tray.voice_commands:
   el: Φωνητικές εντολές
   uk: Голосові команди
 tray.toggle_mode:
-  en: Toggle mode (press to start/stop)
-  it: Modalità toggle (premi per avviare/fermare)
-  de: Umschaltmodus (Drücken zum Starten/Stoppen)
-  es: Modo conmutador (pulsa para iniciar/detener)
-  pt: Modo alternar (prima para iniciar/parar)
-  fr: Mode bascule (appuyer pour démarrer/arrêter)
-  pl: Tryb przełączania (naciśnij, aby uruchomić/zatrzymać)
-  el: Λειτουργία εναλλαγής (πατήστε για έναρξη/διακοπή)
-  uk: Режим перемикання (натисніть, щоб стартувати/зупинити)
+  en: 'Press to start, press again to stop'
+  it: 'Premi per iniziare e ripremi per finire'
+  de: 'Zum Starten drücken, zum Beenden erneut drücken'
+  es: 'Pulsa para empezar y vuelve a pulsar para terminar'
+  pt: 'Prima para começar e prima de novo para terminar'
+  fr: 'Appuyez pour commencer, puis de nouveau pour terminer'
+  pl: 'Naciśnij, aby zacząć, i ponownie, aby skończyć'
+  el: 'Πατήστε για έναρξη και ξανά για τέλος'
+  uk: 'Натисніть, щоб почати, і ще раз, щоб закінчити'
 tray.clipboard_only:
   en: Clipboard only
   it: Solo appunti
@@ -129,6 +129,16 @@ settings.tagline:
   pl: 'Przytrzymaj klawisz i mów — puść, aby wkleić. Krótkie dotknięcie blokuje tryb wolnych rąk: dotknij ponownie, aby zatrzymać, Esc aby anulować.'
   el: 'Κρατήστε το πλήκτρο και μιλήστε — αφήστε για επικόλληση. Μια γρήγορη πατούσα κλειδώνει σε λειτουργία χειρονομίας: πατήστε ξανά για διακοπή, Esc για ακύρωση.'
   uk: 'Утримуйте клавішу і говоріть — відпустіть, щоб вставити. Швидке натискання блокує в режимі вільних рук: натисніть ще раз, щоб зупинити, Esc для скасування.'
+settings.tagline_hold:
+  en: 'Hold the hotkey and speak — release to paste. A quick tap locks hands-free: tap again to stop.'
+  it: 'Tieni premuto il tasto e parla — rilascia per incollare. Un tocco breve blocca in mani libere: tocca di nuovo per fermare.'
+  de: 'Hotkey gedrückt halten und sprechen — beim Loslassen wird eingefügt. Ein kurzer Tipp aktiviert Freisprech: nochmal tippen zum Stoppen.'
+  es: 'Mantén la tecla y habla — suelta para pegar. Un toque rápido bloquea en manos libres: vuelve a tocar para detener.'
+  pt: 'Prima e mantenha a tecla e fale — solte para colar. Um toque rápido bloqueia em mãos-livres: toque de novo para parar.'
+  fr: 'Maintenez la touche et parlez — relâchez pour coller. Un appui rapide active le mode mains libres : appuyez à nouveau pour arrêter.'
+  pl: 'Przytrzymaj klawisz i mów — puść, aby wkleić. Krótkie dotknięcie blokuje tryb wolnych rąk: dotknij ponownie, aby zatrzymać.'
+  el: 'Κρατήστε το πλήκτρο και μιλήστε — αφήστε για επικόλληση. Μια γρήγορη πατούσα κλειδώνει σε λειτουργία χειρονομίας: πατήστε ξανά για διακοπή.'
+  uk: 'Утримуйте клавішу і говоріть — відпустіть, щоб вставити. Швидке натискання блокує в режимі вільних рук: натисніть ще раз, щоб зупинити.'
 settings.section.shortcuts:
   en: SHORTCUTS
   it: SCORCIATOIE
@@ -180,25 +190,25 @@ settings.hotkey.dictation:
   el: Πλήκτρο υπαγόρευσης
   uk: Клавіша диктування
 settings.hotkey.dictation_hint:
-  en: Click, then press the combination. Hold = push-to-talk · tap = hands-free lock.
-  it: Fai clic, poi premi la combinazione. Tieni premuto = push-to-talk · tocca = mani libere.
-  de: Klicken, dann die Kombination drücken. Halten = Push-to-Talk · Tippen = Freisprech-Sperre.
-  es: Haz clic y luego pulsa la combinación. Mantener = push-to-talk · tocar = bloqueo manos libres.
-  pt: Clique e depois prima a combinação. Premir = push-to-talk · tocar = bloquear mãos-livres.
-  fr: Cliquez, puis appuyez sur la combinaison. Maintenir = push-to-talk · appui court = verrouillage mains libres.
-  pl: Kliknij, a następnie naciśnij kombinację. Przytrzymaj = push-to-talk · dotknij = blokada wolnych rąk.
-  el: Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. Κράτημα = push-to-talk · πατούσα = κλείδωμα χειρονομίας.
-  uk: Натисніть, потім натисніть комбінацію. Утримання = push-to-talk · торкання = блокування вільних рук.
+  en: 'Click, then press the combination. Hold the key to talk · a quick tap locks hands-free.'
+  it: 'Fai clic, poi premi la combinazione. Tieni premuto per parlare · un tocco blocca in mani libere.'
+  de: 'Klicken, dann die Kombination drücken. Zum Sprechen gedrückt halten · kurzer Tipp aktiviert Freisprechen.'
+  es: 'Haz clic y luego pulsa la combinación. Mantén pulsado para hablar · un toque bloquea en manos libres.'
+  pt: 'Clique e depois prima a combinação. Mantenha premido para falar · um toque bloqueia em mãos-livres.'
+  fr: 'Cliquez, puis appuyez sur la combinaison. Maintenez la touche pour parler · un appui court verrouille en mains libres.'
+  pl: 'Kliknij, a następnie naciśnij kombinację. Przytrzymaj, aby mówić · krótkie dotknięcie blokuje tryb wolnych rąk.'
+  el: 'Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. Κρατήστε πατημένο για να μιλήσετε · ένα σύντομο πάτημα κλειδώνει τη λειτουργία χωρίς χέρια.'
+  uk: 'Натисніть, потім натисніть комбінацію. Утримуйте, щоб говорити · коротке натискання вмикає режим вільних рук.'
 settings.hotkey.dictation_hint_wayland:
-  en: 'Click, then press the combination. (Wayland IPC forces toggle: click to start/stop)'
-  it: 'Fai clic, poi premi la combinazione. (Su Wayland vale solo il toggle: premi per avviare/fermare)'
-  de: 'Klicken, dann die Kombination drücken. (Wayland-IPC erzwingt Umschalten: Klicken zum Starten/Stoppen)'
-  es: 'Haz clic y luego pulsa la combinación. (El IPC de Wayland fuerza conmutación: clic para iniciar/detener)'
-  pt: 'Clique e depois prima a combinação. (O IPC do Wayland força alternar: clique para iniciar/parar)'
-  fr: 'Cliquez, puis appuyez sur la combinaison. (L''IPC Wayland force le mode bascule : clic pour démarrer/arrêter)'
-  pl: 'Kliknij, a następnie naciśnij kombinację. (IPC Wayland wymusza przełączanie: kliknij, aby uruchomić/zatrzymać)'
-  el: 'Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. (Το IPC του Wayland επιβάλλει εναλλαγή: κλικ για έναρξη/διακοπή)'
-  uk: 'Натисніть, потім натисніть комбінацію. (IPC Wayland примусово перемикає: клік, щоб стартувати/зупинити)'
+  en: 'Click, then press the combination. On Wayland: press to start, press again to stop.'
+  it: 'Fai clic, poi premi la combinazione. Su Wayland: premi per iniziare e ripremi per finire.'
+  de: 'Klicken, dann die Kombination drücken. Unter Wayland: zum Starten drücken, zum Beenden erneut drücken.'
+  es: 'Haz clic y luego pulsa la combinación. En Wayland: pulsa para empezar y vuelve a pulsar para terminar.'
+  pt: 'Clique e depois prima a combinação. No Wayland: prima para começar e prima de novo para terminar.'
+  fr: 'Cliquez, puis appuyez sur la combinaison. Sous Wayland : appuyez pour commencer, puis de nouveau pour terminer.'
+  pl: 'Kliknij, a następnie naciśnij kombinację. W Wayland: naciśnij, aby zacząć, i ponownie, aby skończyć.'
+  el: 'Κάντε κλικ και έπειτα πατήστε τον συνδυασμό. Στο Wayland: πατήστε για έναρξη και ξανά για τέλος.'
+  uk: 'Натисніть, потім натисніть комбінацію. У Wayland: натисніть, щоб почати, і ще раз, щоб закінчити.'
 settings.hotkey.paste:
   en: Paste last transcript
   it: Incolla ultima trascrizione
@@ -249,6 +259,16 @@ settings.hotkey.recording:
   pl: Naciśnij skrót… (Esc anuluje)
   el: Πατήστε τη συντόμευση… (το Esc ακυρώνει)
   uk: Натисніть спаланку… (Esc скасовує)
+settings.hotkey.recording_short:
+  en: 'Press now…'
+  it: 'Premi ora…'
+  de: 'Jetzt drücken…'
+  es: 'Pulsa ahora…'
+  pt: 'Prima agora…'
+  fr: 'Appuyez…'
+  pl: 'Naciśnij teraz…'
+  el: 'Πατήστε τώρα…'
+  uk: 'Натисніть зараз…'
 settings.check.voice_commands:
   en: 'Voice commands: end a dictation with "press enter", "new line", "delete that sentence", "delete everything" (translated for your desktop language)'
   it: 'Comandi vocali: chiudi la dettatura con "premi invio", "a capo", "cancella ultima frase", "cancella tutto"'
@@ -300,25 +320,25 @@ settings.check.auto_stop:
   el: Αυτόματη διακοπή μετά από 1,5 δ σιωπής (μία πατούσα αντί για δύο)
   uk: Зупинятися сам після 1,5 с тиші (одне натискання замість двох)
 settings.check.toggle_mode:
-  en: Toggle mode (press to start, press again to stop)
-  it: Modalità toggle (premi per avviare, premi di nuovo per fermare)
-  de: Umschaltmodus (Drücken zum Starten, nochmal drücken zum Stoppen)
-  es: Modo conmutador (pulsa para iniciar, pulsa de nuevo para detener)
-  pt: Modo alternar (prima para iniciar, prima de novo para parar)
-  fr: Mode bascule (appuyer pour démarrer, appuyer à nouveau pour arrêter)
-  pl: Tryb przełączania (naciśnij, aby uruchomić, naciśnij ponownie, aby zatrzymać)
-  el: Λειτουργία εναλλαγής (πατήστε για έναρξη, πατήστε ξανά για διακοπή)
-  uk: Режим перемикання (натисніть, щоб стартувати, натисніть ще раз, щоб зупинити)
-settings.check.toggle_mode_wayland:
-  en: Toggle mode (forced by Wayland OS shortcuts)
-  it: Modalità toggle (imposta dalle scorciatoie di sistema Wayland)
-  de: Umschaltmodus (von Wayland-Systemkürzeln erzwungen)
-  es: Modo conmutador (forzado por los atajos de Wayland)
-  pt: Modo alternar (imposto pelos atalhos do Wayland)
-  fr: Mode bascule (imposé par les raccourcis Wayland)
-  pl: Tryb przełączania (wymuszony przez skróty Wayland)
-  el: Λειτουργία εναλλαγής (επιβάλλεται από τις συντομεύσεις του Wayland)
-  uk: Режим перемикання (нав'язується системними скороченнями Wayland)
+  en: 'Press to start, press again to stop'
+  it: 'Premi per iniziare e ripremi per finire'
+  de: 'Zum Starten drücken, zum Beenden erneut drücken'
+  es: 'Pulsa para empezar y vuelve a pulsar para terminar'
+  pt: 'Prima para começar e prima de novo para terminar'
+  fr: 'Appuyez pour commencer, puis de nouveau pour terminer'
+  pl: 'Naciśnij, aby zacząć, i ponownie, aby skończyć'
+  el: 'Πατήστε για έναρξη και ξανά για τέλος'
+  uk: 'Натисніть, щоб почати, і ще раз, щоб закінчити'
+settings.check.toggle_mode_wayland_reason:
+  en: 'Locked: with the current key and settings the app does not receive the key release.'
+  it: 'Bloccata: con il tasto e le impostazioni attuali il rilascio non arriva all''app.'
+  de: 'Gesperrt: Mit der aktuellen Taste und den Einstellungen kommt das Loslassen nicht bei der App an.'
+  es: 'Bloqueada: con la tecla y los ajustes actuales, la app no recibe el momento en que sueltas.'
+  pt: 'Bloqueada: com a tecla e as definições atuais, a app não recebe a libertação da tecla.'
+  fr: 'Verrouillé : avec la touche et les réglages actuels, l''application ne reçoit pas le relâchement.'
+  pl: 'Zablokowane: przy obecnym klawiszu i ustawieniach zwolnienie klawisza nie dociera do aplikacji.'
+  el: 'Κλειδωμένο: με το τρέχον πλήκτρο και τις ρυθμίσεις, η άφεση του πλήκτρου δεν φτάνει στην εφαρμογή.'
+  uk: 'Заблоковано: з поточною клавішею та налаштуваннями застосунок не отримує відпускання клавіші.'
 settings.check.audio_cues:
   en: Audio cues (short beep when recording starts / stops / is cancelled)
   it: Segnali sonori (beep breve su avvio / stop / annullamento)
@@ -349,6 +369,16 @@ settings.check.clipboard_only:
   pl: Tylko schowek (bez automatycznego wklejania)
   el: Μόνο πρόχειρο (χωρίς αυτόματο πάτημα επικόλλησης)
   uk: Лише буфер обміну (без автоматичного натискання вставки)
+settings.check.confirm_with_tab:
+  en: Confirm with Tab before inserting (Esc discards)
+  it: Conferma con Tab prima di inserire (Esc scarta)
+  de: Vor dem Einfügen mit Tab bestätigen (Esc verwirft)
+  es: Confirmar con Tab antes de insertar (Esc descarta)
+  pt: Confirmar com Tab antes de inserir (Esc descarta)
+  fr: Confirmer avec Tab avant d’insérer (Échap annule)
+  pl: Potwierdź klawiszem Tab przed wstawieniem (Esc odrzuca)
+  el: Επιβεβαίωση με Tab πριν από την εισαγωγή (Esc για απόρριψη)
+  uk: Підтверджувати клавішею Tab перед вставленням (Esc відхиляє)
 settings.device.label:
   en: Microphone device
   it: Microfono
@@ -359,16 +389,6 @@ settings.device.label:
   pl: Mikrofon
   el: Συσκευή μικροφώνου
   uk: Пристрій мікрофона
-settings.device.hint:
-  en: Use an exact available device name; leave blank for the system default.
-  it: Usa il nome esatto di un dispositivo disponibile; vuoto = predefinito di sistema.
-  de: Genauen Namen eines verfügbaren Geräts verwenden; leer = Systemstandard.
-  es: Usa el nombre exacto de un dispositivo disponible; vacío = predeterminado del sistema.
-  pt: Use o nome exato de um dispositivo disponível; vazio = predefinido do sistema.
-  fr: Utilisez le nom exact d'un périphérique disponible ; vide = valeur système par défaut.
-  pl: Użyj dokładnej nazwy dostępnego urządzenia; puste = domyślne systemowe.
-  el: Χρησιμοποιήστε ακριβές όνομα διαθέσιμης συσκευής· κενό = προεπιλογή συστήματος.
-  uk: Вкажіть точну назву доступного пристрою; порожньо = системний за замовчуванням.
 settings.device.default:
   en: System default
   it: Predefinito di sistema
@@ -379,16 +399,6 @@ settings.device.default:
   pl: Domyślne systemowe
   el: Προεπιλογή συστήματος
   uk: Системний за замовчуванням
-settings.device.default_with_list:
-  en: 'System default · available: %{names}'
-  it: 'Predefinito di sistema · disponibili: %{names}'
-  de: 'Systemstandard · verfügbar: %{names}'
-  es: 'Predeterminado del sistema · disponibles: %{names}'
-  pt: 'Predefinido do sistema · disponíveis: %{names}'
-  fr: 'Valeur système par défaut · disponibles : %{names}'
-  pl: 'Domyślne systemowe · dostępne: %{names}'
-  el: 'Προεπιλογή συστήματος · διαθέσιμα: %{names}'
-  uk: 'Системний за замовчуванням · доступні: %{names}'
 settings.dictionary.hint:
   en: Spoken words replaced in every transcript (names, jargon, casing). Word-boundary, case-insensitive. Use \n in the written form for a multi-line snippet.
   it: Parole dette sostituite in ogni trascrizione (nomi, gergo, maiuscole). Solo parole intere, senza distinzione di maiuscole. Usa \n nella forma scritta per uno snippet multi-riga.
@@ -429,6 +439,36 @@ settings.dictionary.add:
   pl: Dodaj
   el: Προσθήκη
   uk: Додати
+settings.dictionary.remove:
+  en: 'Remove'
+  it: 'Togli'
+  de: 'Entfernen'
+  es: 'Quitar'
+  pt: 'Remover'
+  fr: 'Retirer'
+  pl: 'Usuń'
+  el: 'Αφαίρεση'
+  uk: 'Прибрати'
+settings.dictionary.remove_named:
+  en: 'Remove %{word} from the dictionary'
+  it: 'Togli %{word} dal dizionario'
+  de: '%{word} aus dem Wörterbuch entfernen'
+  es: 'Quitar %{word} del diccionario'
+  pt: 'Remover %{word} do dicionário'
+  fr: 'Retirer %{word} du dictionnaire'
+  pl: 'Usuń %{word} ze słownika'
+  el: 'Αφαίρεση του %{word} από το λεξικό'
+  uk: 'Прибрати %{word} зі словника'
+settings.dictionary.add_blocked:
+  en: 'Add becomes available when you fill in both fields.'
+  it: 'Aggiungi si attiva quando compili entrambi i campi.'
+  de: 'Hinzufügen wird aktiv, wenn beide Felder ausgefüllt sind.'
+  es: 'Añadir se activa cuando rellenas los dos campos.'
+  pt: 'Adicionar fica ativo quando preencher os dois campos.'
+  fr: 'Ajouter s''active quand les deux champs sont remplis.'
+  pl: 'Przycisk Dodaj włączy się po wypełnieniu obu pól.'
+  el: 'Η Προσθήκη ενεργοποιείται όταν συμπληρώσετε και τα δύο πεδία.'
+  uk: 'Додавання стане доступним, коли заповните обидва поля.'
 settings.dictionary.incomplete:
   en: 'Dictionary: fill both the spoken and written form.'
   it: 'Dizionario: compila sia la forma detta sia quella scritta.'
@@ -470,15 +510,15 @@ settings.save:
   el: Αποθήκευση
   uk: Зберегти
 settings.saved:
-  en: Saved ✓ — the daemon picks it up within a second.
-  it: Salvato ✓ — il daemon lo applica entro un secondo.
-  de: Gespeichert ✓ — der Daemon übernimmt es innerhalb einer Sekunde.
-  es: Guardado ✓ — el demonio lo aplica en menos de un segundo.
-  pt: Guardado ✓ — o daemon aplica-o num segundo.
-  fr: Enregistré ✓ — le démon le prend en compte en moins d'une seconde.
-  pl: Zapisano ✓ — demon zastosuje to w ciągu sekundy.
-  el: Αποθηκεύτηκε ✓ — ο δαίμονας το εφαρμόζει σε ένα δευτερόλεπτο.
-  uk: Збережено ✓ — демон застосує це за секунду.
+  en: 'Saved ✓ — the program applies it within a second.'
+  it: 'Salvato ✓ — il programma lo applica entro un secondo.'
+  de: 'Gespeichert ✓ — das Programm übernimmt es innerhalb einer Sekunde.'
+  es: 'Guardado ✓ — el programa lo aplica en menos de un segundo.'
+  pt: 'Guardado ✓ — o programa aplica-o num segundo.'
+  fr: 'Enregistré ✓ — le programme le prend en compte en moins d''une seconde.'
+  pl: 'Zapisano ✓ — program zastosuje to w ciągu sekundy.'
+  el: 'Αποθηκεύτηκε ✓ — το πρόγραμμα το εφαρμόζει μέσα σε ένα δευτερόλεπτο.'
+  uk: 'Збережено ✓ — програма застосує це за секунду.'
 settings.save_failed:
   en: 'Save failed: %{error}'
   it: 'Salvataggio fallito: %{error}'
@@ -549,26 +589,6 @@ settings.unsupported_key:
   pl: 'Nieobsługiwany klawisz: "%{combo}"'
   el: 'Μη υποστηριζόμενο πλήκτρο: « %{combo} »'
   uk: 'Непідтримувана клавіша: "%{combo}"'
-settings.model.installed:
-  en: 'Model: Parakeet TDT 0.6B v3 int8 · offline, nothing leaves this machine'
-  it: 'Modello: Parakeet TDT 0.6B v3 int8 · offline, niente esce da questo computer'
-  de: 'Modell: Parakeet TDT 0.6B v3 int8 · offline, nichts verlässt diesen Rechner'
-  es: 'Modelo: Parakeet TDT 0.6B v3 int8 · sin conexión, nada sale de este equipo'
-  pt: 'Modelo: Parakeet TDT 0.6B v3 int8 · offline, nada sai deste computador'
-  fr: 'Modèle : Parakeet TDT 0.6B v3 int8 · hors ligne, rien ne quitte cette machine'
-  pl: 'Model: Parakeet TDT 0.6B v3 int8 · offline, nic nie opuszcza tego komputera'
-  el: 'Μοντέλο: Parakeet TDT 0.6B v3 int8 · εκτός σύνδεσης, τίποτα δεν φεύγει από αυτόν τον υπολογιστή'
-  uk: 'Модель: Parakeet TDT 0.6B v3 int8 · офлайн, нічого не покидає цю машину'
-settings.model.missing:
-  en: Model not downloaded yet — the daemon fetches it (~700 MB) on first start.
-  it: Modello non ancora scaricato — il daemon lo prende (~700 MB) al primo avvio.
-  de: Modell noch nicht heruntergeladen — der Daemon lädt es (~700 MB) beim ersten Start.
-  es: Modelo aún no descargado — el demonio lo obtiene (~700 MB) en el primer inicio.
-  pt: Modelo ainda não descarregado — o daemon obtém-no (~700 MB) no primeiro arranque.
-  fr: Modèle pas encore téléchargé — le démon le récupère (~700 Mo) au premier démarrage.
-  pl: Model jeszcze nie pobrany — demon pobierze go (~700 MB) przy pierwszym uruchomieniu.
-  el: Το μοντέλο δεν έχει ληφθεί ακόμα — ο δαίμονας το φέρνει (~700 MB) στην πρώτη εκκίνηση.
-  uk: Модель ще не завантажена — демон завантажить її (~700 МБ) при першому запуску.
 grunt.stage.listening:
   en: LISTENING…
   it: IN ASCOLTO…
@@ -769,6 +789,16 @@ list.delete_confirm:
   pl: Usunąć?
   el: Διαγραφή;
   uk: Видалити?
+list.deleted:
+  en: Deleted.
+  it: Eliminato.
+  de: Gelöscht.
+  es: Eliminado.
+  pt: Eliminado.
+  fr: Supprimé.
+  pl: Usunięto.
+  el: Διαγράφηκε.
+  uk: Видалено.
 list.delete_failed:
   en: 'Delete failed: %{error}'
   it: 'Eliminazione fallita: %{error}'
@@ -799,3 +829,593 @@ list.refresh_failed:
   pl: 'Nie można odświeżyć listy: %{error}'
   el: 'Αδυναμία ανανέωσης λίστας: %{error}'
   uk: 'Не вдалося оновити список: %{error}'
+settings.tagline_wayland:
+  en: 'Press the hotkey, speak, press again to paste.'
+  it: 'Premi il tasto, parla, premi di nuovo per incollare.'
+  de: 'Hotkey drücken, sprechen, zum Einfügen erneut drücken.'
+  es: 'Pulsa la tecla, habla y vuelve a pulsar para pegar.'
+  pt: 'Prima a tecla, fale e prima de novo para colar.'
+  fr: 'Appuyez sur la touche, parlez, puis appuyez de nouveau pour coller.'
+  pl: 'Naciśnij klawisz, mów, naciśnij ponownie, aby wkleić.'
+  el: 'Πατήστε το πλήκτρο, μιλήστε και πατήστε ξανά για επικόλληση.'
+  uk: 'Натисніть клавішу, говоріть і натисніть ще раз, щоб вставити.'
+settings.tagline_preview:
+  en: Press the hotkey and speak. Tab confirms · Esc cancels.
+  it: Premi il tasto e parla. Tab conferma · Esc annulla.
+  de: Hotkey drücken und sprechen. Tab bestätigt · Esc bricht ab.
+  es: Pulsa la tecla y habla. Tab confirma · Esc cancela.
+  pt: Prima a tecla e fale. Tab confirma · Esc cancela.
+  fr: Appuyez sur la touche et parlez. Tab confirme · Échap annule.
+  pl: Naciśnij klawisz i mów. Tab potwierdza · Esc anuluje.
+  el: Πατήστε το πλήκτρο και μιλήστε. Tab επιβεβαιώνει · Esc ακυρώνει.
+  uk: Натисніть клавішу й говоріть. Tab підтверджує · Esc скасовує.
+grunt.hint.listening_wayland:
+  en: 'Press again to finish · Esc cancels'
+  it: 'Premi di nuovo per finire · Esc annulla'
+  de: 'Zum Beenden erneut drücken · Esc bricht ab'
+  es: 'Vuelve a pulsar para terminar · Esc cancela'
+  pt: 'Prima de novo para terminar · Esc cancela'
+  fr: 'Appuyez de nouveau pour terminer · Échap annule'
+  pl: 'Naciśnij ponownie, aby zakończyć · Esc anuluje'
+  el: 'Πατήστε ξανά για τέλος · Esc ακυρώνει'
+  uk: 'Натисніть ще раз, щоб завершити · Esc скасовує'
+list.grunts.empty_wayland:
+  en: 'No grunts yet — press %{hotkey}, speak, press again.'
+  it: 'Nessun grunt — premi %{hotkey}, parla, premi di nuovo.'
+  de: 'Noch keine Grunts — %{hotkey} drücken, sprechen, erneut drücken.'
+  es: 'Aún no hay grunts — pulsa %{hotkey}, habla y vuelve a pulsar.'
+  pt: 'Ainda sem grunts — prima %{hotkey}, fale e prima de novo.'
+  fr: 'Pas encore de grunts — appuyez sur %{hotkey}, parlez, appuyez de nouveau.'
+  pl: 'Brak gruntów — naciśnij %{hotkey}, mów i naciśnij ponownie.'
+  el: 'Κανένα grunt ακόμα — πατήστε %{hotkey}, μιλήστε και πατήστε ξανά.'
+  uk: 'Ще немає грюнтів — натисніть %{hotkey}, говоріть і натисніть ще раз.'
+list.history.empty_wayland:
+  en: 'No dictations yet — press %{hotkey}, speak into any app, press again.'
+  it: 'Nessuna dettatura — premi %{hotkey}, parla in una qualsiasi app, premi di nuovo.'
+  de: 'Noch keine Diktate — %{hotkey} drücken, in eine beliebige App sprechen, erneut drücken.'
+  es: 'Aún no hay dictados — pulsa %{hotkey}, habla en cualquier aplicación y vuelve a pulsar.'
+  pt: 'Ainda sem ditados — prima %{hotkey}, fale em qualquer aplicação e prima de novo.'
+  fr: 'Pas encore de dictées — appuyez sur %{hotkey}, parlez dans n''importe quelle application, appuyez de nouveau.'
+  pl: 'Brak dyktowań — naciśnij %{hotkey}, mów w dowolnej aplikacji i naciśnij ponownie.'
+  el: 'Καμία υπαγόρευση ακόμα — πατήστε %{hotkey}, μιλήστε σε οποιαδήποτε εφαρμογή και πατήστε ξανά.'
+  uk: 'Ще немає диктувань — натисніть %{hotkey}, говоріть у будь-якій програмі й натисніть ще раз.'
+setup.title.todo:
+  en: 'Getting started'
+  it: 'Per iniziare'
+  de: 'Erste Schritte'
+  es: 'Para empezar'
+  pt: 'Para começar'
+  fr: 'Pour commencer'
+  pl: 'Na początek'
+  el: 'Για να ξεκινήσετε'
+  uk: 'Щоб почати'
+setup.title.problem:
+  en: 'Needs fixing'
+  it: 'Da sistemare'
+  de: 'Zu beheben'
+  es: 'Por resolver'
+  pt: 'A resolver'
+  fr: 'À corriger'
+  pl: 'Do naprawienia'
+  el: 'Χρειάζεται διόρθωση'
+  uk: 'Треба виправити'
+setup.ready:
+  en: 'All set'
+  it: 'Tutto pronto'
+  de: 'Alles bereit'
+  es: 'Todo listo'
+  pt: 'Tudo pronto'
+  fr: 'Tout est prêt'
+  pl: 'Wszystko gotowe'
+  el: 'Όλα έτοιμα'
+  uk: 'Усе готово'
+setup.ready_hint:
+  en: '%{hotkey}: press, speak, press again.'
+  it: '%{hotkey}: premi, parla, premi di nuovo.'
+  de: '%{hotkey}: drücken, sprechen, erneut drücken.'
+  es: '%{hotkey}: pulsa, habla, vuelve a pulsar.'
+  pt: '%{hotkey}: prima, fale, prima de novo.'
+  fr: '%{hotkey} : appuyez, parlez, appuyez de nouveau.'
+  pl: '%{hotkey}: naciśnij, mów, naciśnij ponownie.'
+  el: '%{hotkey}: πατήστε, μιλήστε, πατήστε ξανά.'
+  uk: '%{hotkey}: натисніть, говоріть, натисніть ще раз.'
+setup.ready_hint_hold:
+  en: 'Hold %{hotkey}, speak, release.'
+  it: 'Tieni premuto %{hotkey}, parla, rilascia.'
+  de: '%{hotkey} gedrückt halten, sprechen, loslassen.'
+  es: 'Mantén pulsada %{hotkey}, habla y suelta.'
+  pt: 'Mantenha %{hotkey} premida, fale e solte.'
+  fr: 'Maintenez %{hotkey}, parlez, relâchez.'
+  pl: 'Przytrzymaj %{hotkey}, mów i puść.'
+  el: 'Κρατήστε πατημένο το %{hotkey}, μιλήστε και αφήστε το.'
+  uk: 'Утримуйте %{hotkey}, говоріть і відпустіть.'
+setup.ready_hint_preview:
+  en: '%{hotkey} to start · Tab to confirm · Esc to cancel'
+  it: '%{hotkey} per iniziare · Tab per confermare · Esc per annullare'
+  de: '%{hotkey} zum Starten · Tab zum Bestätigen · Esc zum Abbrechen'
+  es: '%{hotkey} para empezar · Tab para confirmar · Esc para cancelar'
+  pt: '%{hotkey} para começar · Tab para confirmar · Esc para cancelar'
+  fr: '%{hotkey} pour démarrer · Tab pour confirmer · Échap pour annuler'
+  pl: '%{hotkey} rozpoczyna · Tab potwierdza · Esc anuluje'
+  el: '%{hotkey} για έναρξη · Tab για επιβεβαίωση · Esc για ακύρωση'
+  uk: '%{hotkey} для початку · Tab для підтвердження · Esc для скасування'
+setup.model.title:
+  en: 'Speech model'
+  it: 'Modello vocale'
+  de: 'Sprachmodell'
+  es: 'Modelo de voz'
+  pt: 'Modelo de voz'
+  fr: 'Modèle vocal'
+  pl: 'Model mowy'
+  el: 'Μοντέλο ομιλίας'
+  uk: 'Мовна модель'
+setup.model.ready:
+  en: 'Ready. Works without a network.'
+  it: 'Pronto. Funziona senza rete.'
+  de: 'Bereit. Funktioniert ohne Netz.'
+  es: 'Listo. Funciona sin red.'
+  pt: 'Pronto. Funciona sem rede.'
+  fr: 'Prêt. Fonctionne sans réseau.'
+  pl: 'Gotowy. Działa bez sieci.'
+  el: 'Έτοιμο. Λειτουργεί χωρίς δίκτυο.'
+  uk: 'Готово. Працює без мережі.'
+setup.model.missing:
+  en: 'Not downloaded yet. It downloads when the program starts, about 480 MB.'
+  it: 'Non ancora scaricato. Si scarica all''avvio del programma, circa 480 MB.'
+  de: 'Noch nicht heruntergeladen. Wird beim Programmstart geladen, etwa 480 MB.'
+  es: 'Aún no descargado. Se descarga al iniciar el programa, unos 480 MB.'
+  pt: 'Ainda não descarregado. É descarregado ao iniciar o programa, cerca de 480 MB.'
+  fr: 'Pas encore téléchargé. Il se télécharge au démarrage du programme, environ 480 Mo.'
+  pl: 'Jeszcze nie pobrany. Pobiera się przy uruchomieniu programu, około 480 MB.'
+  el: 'Δεν έχει ληφθεί ακόμα. Λαμβάνεται κατά την εκκίνηση του προγράμματος, περίπου 480 MB.'
+  uk: 'Ще не завантажено. Завантажується під час запуску програми, близько 480 МБ.'
+setup.model.downloading:
+  en: '%{done} of %{total} MB. You can keep using the computer.'
+  it: '%{done} di %{total} MB. Puoi usare il computer.'
+  de: '%{done} von %{total} MB. Du kannst den Computer weiter benutzen.'
+  es: '%{done} de %{total} MB. Puedes seguir usando el equipo.'
+  pt: '%{done} de %{total} MB. Pode continuar a usar o computador.'
+  fr: '%{done} sur %{total} Mo. Vous pouvez utiliser l''ordinateur.'
+  pl: '%{done} z %{total} MB. Możesz korzystać z komputera.'
+  el: '%{done} από %{total} MB. Μπορείτε να χρησιμοποιείτε τον υπολογιστή.'
+  uk: '%{done} з %{total} МБ. Можна користуватися комп''ютером.'
+setup.model.preparing:
+  en: 'Preparing the model. Almost there.'
+  it: 'Preparo il modello. Manca poco.'
+  de: 'Das Modell wird vorbereitet. Gleich fertig.'
+  es: 'Preparando el modelo. Falta poco.'
+  pt: 'A preparar o modelo. Falta pouco.'
+  fr: 'Préparation du modèle. C''est presque fini.'
+  pl: 'Przygotowuję model. Jeszcze chwila.'
+  el: 'Προετοιμασία του μοντέλου. Σχεδόν έτοιμο.'
+  uk: 'Готую модель. Залишилося трохи.'
+setup.model.stalled:
+  en: 'Download stopped. Check the network, then close and reopen the program.'
+  it: 'Scaricamento fermo. Controlla la rete, poi chiudi e riapri il programma.'
+  de: 'Download angehalten. Prüfe das Netz, dann schließe das Programm und öffne es erneut.'
+  es: 'Descarga detenida. Comprueba la red y luego cierra y vuelve a abrir el programa.'
+  pt: 'Transferência parada. Verifique a rede, depois feche e volte a abrir o programa.'
+  fr: 'Téléchargement arrêté. Vérifiez le réseau, puis fermez et rouvrez le programme.'
+  pl: 'Pobieranie stanęło. Sprawdź sieć, potem zamknij i otwórz program ponownie.'
+  el: 'Η λήψη σταμάτησε. Ελέγξτε το δίκτυο, έπειτα κλείστε και ανοίξτε ξανά το πρόγραμμα.'
+  uk: 'Завантаження зупинилося. Перевірте мережу, потім закрийте й знову відкрийте програму.'
+setup.mic.title:
+  en: 'Microphone'
+  it: 'Microfono'
+  de: 'Mikrofon'
+  es: 'Micrófono'
+  pt: 'Microfone'
+  fr: 'Microphone'
+  pl: 'Mikrofon'
+  el: 'Μικρόφωνο'
+  uk: 'Мікрофон'
+setup.mic.default:
+  en: 'System default.'
+  it: 'Predefinito di sistema.'
+  de: 'Systemstandard.'
+  es: 'Predeterminado del sistema.'
+  pt: 'Predefinido do sistema.'
+  fr: 'Valeur système par défaut.'
+  pl: 'Domyślne systemowe.'
+  el: 'Προεπιλογή συστήματος.'
+  uk: 'Системний за замовчуванням.'
+setup.mic.selected:
+  en: '%{name}'
+  it: '%{name}'
+  de: '%{name}'
+  es: '%{name}'
+  pt: '%{name}'
+  fr: '%{name}'
+  pl: '%{name}'
+  el: '%{name}'
+  uk: '%{name}'
+setup.mic.missing:
+  en: 'The chosen microphone is not connected. Connect it or choose another one.'
+  it: 'Il microfono scelto non è collegato. Collegalo o scegline un altro.'
+  de: 'Das gewählte Mikrofon ist nicht angeschlossen. Schließe es an oder wähle ein anderes.'
+  es: 'El micrófono elegido no está conectado. Conéctalo o elige otro.'
+  pt: 'O microfone escolhido não está ligado. Ligue-o ou escolha outro.'
+  fr: 'Le microphone choisi n''est pas branché. Branchez-le ou choisissez-en un autre.'
+  pl: 'Wybrany mikrofon nie jest podłączony. Podłącz go albo wybierz inny.'
+  el: 'Το επιλεγμένο μικρόφωνο δεν είναι συνδεδεμένο. Συνδέστε το ή επιλέξτε άλλο.'
+  uk: 'Вибраний мікрофон не підключено. Підключіть його або виберіть інший.'
+setup.mic.none:
+  en: 'No microphone found. Connect one.'
+  it: 'Nessun microfono trovato. Collegane uno.'
+  de: 'Kein Mikrofon gefunden. Schließe eines an.'
+  es: 'No se ha encontrado ningún micrófono. Conecta uno.'
+  pt: 'Nenhum microfone encontrado. Ligue um.'
+  fr: 'Aucun microphone trouvé. Branchez-en un.'
+  pl: 'Nie znaleziono mikrofonu. Podłącz jakiś.'
+  el: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα.'
+  uk: 'Мікрофон не знайдено. Підключіть його.'
+setup.mic.not_connected:
+  en: '%{name} (not connected)'
+  it: '%{name} (non collegato)'
+  de: '%{name} (nicht angeschlossen)'
+  es: '%{name} (no conectado)'
+  pt: '%{name} (não ligado)'
+  fr: '%{name} (non branché)'
+  pl: '%{name} (niepodłączony)'
+  el: '%{name} (μη συνδεδεμένο)'
+  uk: '%{name} (не підключено)'
+setup.mic.menu:
+  en: 'Choose microphone'
+  it: 'Scegli il microfono'
+  de: 'Mikrofon auswählen'
+  es: 'Elegir micrófono'
+  pt: 'Escolher microfone'
+  fr: 'Choisir le microphone'
+  pl: 'Wybierz mikrofon'
+  el: 'Επιλογή μικροφώνου'
+  uk: 'Вибрати мікрофон'
+setup.mic.refresh:
+  en: 'Refresh list'
+  it: 'Aggiorna l''elenco'
+  de: 'Liste aktualisieren'
+  es: 'Actualizar la lista'
+  pt: 'Atualizar a lista'
+  fr: 'Actualiser la liste'
+  pl: 'Odśwież listę'
+  el: 'Ανανέωση λίστας'
+  uk: 'Оновити список'
+setup.shortcuts.title:
+  en: 'System shortcuts'
+  it: 'Scorciatoie di sistema'
+  de: 'Systemtastenkürzel'
+  es: 'Atajos del sistema'
+  pt: 'Atalhos do sistema'
+  fr: 'Raccourcis système'
+  pl: 'Skróty systemowe'
+  el: 'Συντομεύσεις συστήματος'
+  uk: 'Системні скорочення'
+setup.shortcuts.active:
+  en: 'Active.'
+  it: 'Attive.'
+  de: 'Aktiv.'
+  es: 'Activos.'
+  pt: 'Ativos.'
+  fr: 'Actifs.'
+  pl: 'Aktywne.'
+  el: 'Ενεργές.'
+  uk: 'Активні.'
+setup.shortcuts.missing:
+  en: 'Adds %{keys} to COSMIC. Saves a copy first.'
+  it: 'Aggiunge %{keys} a COSMIC. Prima salva una copia.'
+  de: 'Fügt %{keys} zu COSMIC hinzu. Vorher wird eine Kopie gespeichert.'
+  es: 'Añade %{keys} a COSMIC. Antes guarda una copia.'
+  pt: 'Adiciona %{keys} ao COSMIC. Antes guarda uma cópia.'
+  fr: 'Ajoute %{keys} à COSMIC. Une copie est d''abord enregistrée.'
+  pl: 'Dodaje %{keys} do COSMIC. Najpierw zapisuje kopię.'
+  el: 'Προσθέτει %{keys} στο COSMIC. Πρώτα αποθηκεύει αντίγραφο.'
+  uk: 'Додає %{keys} до COSMIC. Спершу зберігає копію.'
+setup.shortcuts.outdated:
+  en: 'COSMIC still uses the old keys.'
+  it: 'COSMIC usa ancora i tasti vecchi.'
+  de: 'COSMIC verwendet noch die alten Tasten.'
+  es: 'COSMIC sigue usando las teclas antiguas.'
+  pt: 'O COSMIC ainda usa as teclas antigas.'
+  fr: 'COSMIC utilise encore les anciennes touches.'
+  pl: 'COSMIC nadal używa starych klawiszy.'
+  el: 'Το COSMIC χρησιμοποιεί ακόμα τα παλιά πλήκτρα.'
+  uk: 'COSMIC досі використовує старі клавіші.'
+setup.shortcuts.blocked:
+  en: '%{keys} is already used by another COSMIC shortcut. Choose another key.'
+  it: '%{keys} è già usato da un''altra scorciatoia di COSMIC. Scegli un altro tasto.'
+  de: '%{keys} wird bereits von einem anderen COSMIC-Tastenkürzel verwendet. Wähle eine andere Taste.'
+  es: '%{keys} ya lo usa otro atajo de COSMIC. Elige otra tecla.'
+  pt: '%{keys} já é usado por outro atalho do COSMIC. Escolha outra tecla.'
+  fr: '%{keys} est déjà utilisé par un autre raccourci de COSMIC. Choisissez une autre touche.'
+  pl: '%{keys} jest już używany przez inny skrót COSMIC. Wybierz inny klawisz.'
+  el: 'Το %{keys} χρησιμοποιείται ήδη από άλλη συντόμευση του COSMIC. Επιλέξτε άλλο πλήκτρο.'
+  uk: '%{keys} уже використовує інше скорочення COSMIC. Виберіть іншу клавішу.'
+setup.shortcuts.manual:
+  en: 'Your desktop is not COSMIC: bind the keys to the trigger commands in the system settings.'
+  it: 'Il tuo desktop non è COSMIC: collega i tasti ai comandi trigger nelle impostazioni di sistema.'
+  de: 'Dein Desktop ist nicht COSMIC: Verknüpfe die Tasten in den Systemeinstellungen mit den trigger-Befehlen.'
+  es: 'Tu escritorio no es COSMIC: asigna las teclas a los comandos trigger en los ajustes del sistema.'
+  pt: 'O seu ambiente de trabalho não é o COSMIC: associe as teclas aos comandos trigger nas definições do sistema.'
+  fr: 'Votre bureau n''est pas COSMIC : associez les touches aux commandes trigger dans les paramètres système.'
+  pl: 'Twój pulpit to nie COSMIC: przypisz klawisze do poleceń trigger w ustawieniach systemu.'
+  el: 'Το περιβάλλον εργασίας σας δεν είναι το COSMIC: συνδέστε τα πλήκτρα με τις εντολές trigger στις ρυθμίσεις συστήματος.'
+  uk: 'Ваше робоче середовище — не COSMIC: прив''яжіть клавіші до команд trigger у системних налаштуваннях.'
+setup.shortcuts.enable:
+  en: 'Turn on'
+  it: 'Attiva'
+  de: 'Aktivieren'
+  es: 'Activar'
+  pt: 'Ativar'
+  fr: 'Activer'
+  pl: 'Włącz'
+  el: 'Ενεργοποίηση'
+  uk: 'Увімкнути'
+setup.shortcuts.update:
+  en: 'Update'
+  it: 'Aggiorna'
+  de: 'Aktualisieren'
+  es: 'Actualizar'
+  pt: 'Atualizar'
+  fr: 'Mettre à jour'
+  pl: 'Zaktualizuj'
+  el: 'Ενημέρωση'
+  uk: 'Оновити'
+setup.shortcuts.retry:
+  en: 'Try again'
+  it: 'Riprova'
+  de: 'Erneut versuchen'
+  es: 'Reintentar'
+  pt: 'Tentar de novo'
+  fr: 'Réessayer'
+  pl: 'Spróbuj ponownie'
+  el: 'Δοκιμή ξανά'
+  uk: 'Спробувати ще'
+setup.shortcuts.failed:
+  en: 'Shortcuts not added: %{error}'
+  it: 'Scorciatoie non aggiunte: %{error}'
+  de: 'Tastenkürzel nicht hinzugefügt: %{error}'
+  es: 'No se han añadido los atajos: %{error}'
+  pt: 'Atalhos não adicionados: %{error}'
+  fr: 'Raccourcis non ajoutés : %{error}'
+  pl: 'Nie dodano skrótów: %{error}'
+  el: 'Οι συντομεύσεις δεν προστέθηκαν: %{error}'
+  uk: 'Скорочення не додано: %{error}'
+setup.shortcuts.save_first:
+  en: 'Save the new keys first.'
+  it: 'Salva prima i nuovi tasti.'
+  de: 'Speichere zuerst die neuen Tasten.'
+  es: 'Guarda primero las teclas nuevas.'
+  pt: 'Guarde primeiro as novas teclas.'
+  fr: 'Enregistrez d''abord les nouvelles touches.'
+  pl: 'Najpierw zapisz nowe klawisze.'
+  el: 'Αποθηκεύστε πρώτα τα νέα πλήκτρα.'
+  uk: 'Спершу збережіть нові клавіші.'
+modes.title:
+  en: 'What you want to do'
+  it: 'Cosa vuoi fare'
+  de: 'Was du tun möchtest'
+  es: 'Qué quieres hacer'
+  pt: 'O que quer fazer'
+  fr: 'Que voulez-vous faire'
+  pl: 'Co chcesz zrobić'
+  el: 'Τι θέλετε να κάνετε'
+  uk: 'Що ви хочете зробити'
+modes.dictation:
+  en: 'Dictation'
+  it: 'Dettatura'
+  de: 'Diktat'
+  es: 'Dictado'
+  pt: 'Ditado'
+  fr: 'Dictée'
+  pl: 'Dyktowanie'
+  el: 'Υπαγόρευση'
+  uk: 'Диктування'
+modes.dictation_hint:
+  en: 'The text goes where you are typing.'
+  it: 'Il testo finisce dove stai scrivendo.'
+  de: 'Der Text landet dort, wo du gerade schreibst.'
+  es: 'El texto aparece donde estás escribiendo.'
+  pt: 'O texto vai para onde está a escrever.'
+  fr: 'Le texte arrive là où vous écrivez.'
+  pl: 'Tekst trafia tam, gdzie piszesz.'
+  el: 'Το κείμενο μπαίνει εκεί που γράφετε.'
+  uk: 'Текст з''являється там, де ви пишете.'
+modes.note:
+  en: 'Voice note'
+  it: 'Nota vocale'
+  de: 'Sprachnotiz'
+  es: 'Nota de voz'
+  pt: 'Nota de voz'
+  fr: 'Note vocale'
+  pl: 'Notatka głosowa'
+  el: 'Ηχητική σημείωση'
+  uk: 'Голосова нотатка'
+modes.note_hint:
+  en: 'Review the text, then find it in My Grunts.'
+  it: 'Rivedi il testo, poi lo trovi in I miei Grunt.'
+  de: 'Prüfe den Text, danach findest du ihn in Meine Grunts.'
+  es: 'Revisa el texto y lo encontrarás en Mis Grunts.'
+  pt: 'Reveja o texto, depois encontra-o em Meus Grunts.'
+  fr: 'Relisez le texte, puis retrouvez-le dans Mes Grunts.'
+  pl: 'Sprawdź tekst, potem znajdziesz go w Moje Grunts.'
+  el: 'Ελέγξτε το κείμενο, μετά θα το βρείτε στα Τα Grunt μου.'
+  uk: 'Перевірте текст, потім знайдете його в Мої Grunts.'
+grunt.step.speak:
+  en: 'Speak'
+  it: 'Parla'
+  de: 'Sprich'
+  es: 'Habla'
+  pt: 'Fale'
+  fr: 'Parlez'
+  pl: 'Mów'
+  el: 'Μιλήστε'
+  uk: 'Говоріть'
+grunt.step.transcribe:
+  en: 'Transcribe'
+  it: 'Trascrivo'
+  de: 'Abschrift'
+  es: 'Transcribo'
+  pt: 'Transcrevo'
+  fr: 'Transcription'
+  pl: 'Spisuję'
+  el: 'Μεταγραφή'
+  uk: 'Розпізнаю'
+grunt.step.review:
+  en: 'Review'
+  it: 'Rivedi'
+  de: 'Prüfen'
+  es: 'Revisa'
+  pt: 'Reveja'
+  fr: 'Relisez'
+  pl: 'Sprawdź'
+  el: 'Έλεγχος'
+  uk: 'Перевірте'
+list.date.today:
+  en: 'Today, %{time}'
+  it: 'Oggi, %{time}'
+  de: 'Heute, %{time}'
+  es: 'Hoy, %{time}'
+  pt: 'Hoje, %{time}'
+  fr: 'Aujourd''hui, %{time}'
+  pl: 'Dzisiaj, %{time}'
+  el: 'Σήμερα, %{time}'
+  uk: 'Сьогодні, %{time}'
+list.date.yesterday:
+  en: 'Yesterday, %{time}'
+  it: 'Ieri, %{time}'
+  de: 'Gestern, %{time}'
+  es: 'Ayer, %{time}'
+  pt: 'Ontem, %{time}'
+  fr: 'Hier, %{time}'
+  pl: 'Wczoraj, %{time}'
+  el: 'Χθες, %{time}'
+  uk: 'Вчора, %{time}'
+hold.title:
+  en: 'Hold to talk'
+  it: 'Tieni premuto per parlare'
+  de: 'Zum Sprechen gedrückt halten'
+  es: 'Mantén pulsado para hablar'
+  pt: 'Manter premido para falar'
+  fr: 'Maintenir pour parler'
+  pl: 'Przytrzymaj, aby mówić'
+  el: 'Κρατήστε πατημένο για να μιλήσετε'
+  uk: 'Утримуйте, щоб говорити'
+hold.option_off:
+  en: 'In COSMIC Settings › Applications › X11 applications compatibility, under “Global shortcuts in X11 applications” choose “All keys while modifiers Super, Control or Alt are being pressed”. Then use a key with Ctrl, Alt or Super, for example Ctrl+F1.'
+  it: 'In Impostazioni COSMIC › Applicazioni › Compatibilità applicazioni X11, alla voce «Scorciatoie globali nelle applicazioni X11» scegli «Tutti i tasti mentre sono premuti i modificatori Super, Control o Alt». Poi usa un tasto con Ctrl, Alt o Super, per esempio Ctrl+F1.'
+  de: 'Wähle in den COSMIC-Einstellungen › Anwendungen › Kompatibilität mit X11-Anwendungen unter „Globale Tastenkombinationen in X11-Anwendungen“ die Option „Alle Tasten, während die Modifikatortasten Super, Steuerung oder Alt gedrückt werden“. Nutze dann eine Taste mit Ctrl, Alt oder Super, zum Beispiel Ctrl+F1.'
+  es: 'En Configuración de COSMIC › Aplicaciones › Compatibilidad con aplicaciones X11, en «Atajos globales en aplicaciones X11» elige «Todas las teclas mientras se pulse una de las teclas modificadoras: Súper, Control o Alt». Después usa una tecla con Ctrl, Alt o Super, por ejemplo Ctrl+F1.'
+  pt: 'Em Definições do COSMIC › Aplicações › Compatibilidade com aplicações X11, em «Atalhos globais em aplicações X11» escolha «Todas as teclas enquanto os modificadores Super, Control ou Alt estão a ser pressionados». Depois use uma tecla com Ctrl, Alt ou Super, por exemplo Ctrl+F1.'
+  fr: 'Dans Paramètres COSMIC › Applications › Compatibilité des applications X11, sous « Raccourcis globaux dans les applications X11 », choisissez « Toutes les touches lorsque les modificateurs Super, Contrôle ou Alt sont appuyés ». Utilisez ensuite une touche avec Ctrl, Alt ou Super, par exemple Ctrl+F1.'
+  pl: 'W Ustawieniach COSMIC › Aplikacje › Kompatybilność Aplikacji X11, w pozycji „Globalne skróty klawiszowe aplikacji X11” wybierz „Wszystkie przyciski, kiedy modyfikatory Super, Control lub Alt są wciśnięte”. Następnie użyj klawisza z Ctrl, Alt lub Super, na przykład Ctrl+F1.'
+  el: 'Στις Ρυθμίσεις COSMIC › Εφαρμογές › Συμβατότητα εφαρμογών X11, στο «Καθολικές συντομεύσεις σε εφαρμογές X11» επιλέξτε «Όλα τα πλήκτρα, ενώ είναι πατημένα τα Super, Control ή Alt». Έπειτα χρησιμοποιήστε ένα πλήκτρο με Ctrl, Alt ή Super, για παράδειγμα Ctrl+F1.'
+  uk: 'У Параметрах COSMIC › Застосунки › Сумісність із застосунками X11 у пункті «Глобальні сполучення клавіш у застосунках X11» виберіть «Усі клавіші у комбінації з клавішами Super, Control або Alt». Потім використовуйте клавішу з Ctrl, Alt або Super, наприклад Ctrl+F1.'
+hold.needs_modifier:
+  en: '%{hotkey} on its own does not reach the app. Use a key with Ctrl, Alt or Super, for example Ctrl+F1.'
+  it: '%{hotkey} da solo non arriva all''app. Usa un tasto con Ctrl, Alt o Super, per esempio Ctrl+F1.'
+  de: '%{hotkey} allein kommt nicht bei der App an. Nutze eine Taste mit Ctrl, Alt oder Super, zum Beispiel Ctrl+F1.'
+  es: '%{hotkey} por sí sola no llega a la app. Usa una tecla con Ctrl, Alt o Super, por ejemplo Ctrl+F1.'
+  pt: '%{hotkey} sozinha não chega à app. Use uma tecla com Ctrl, Alt ou Super, por exemplo Ctrl+F1.'
+  fr: '%{hotkey} seule n''arrive pas à l''application. Utilisez une touche avec Ctrl, Alt ou Super, par exemple Ctrl+F1.'
+  pl: 'Sam klawisz %{hotkey} nie dociera do aplikacji. Użyj klawisza z Ctrl, Alt lub Super, na przykład Ctrl+F1.'
+  el: 'Το %{hotkey} μόνο του δεν φτάνει στην εφαρμογή. Χρησιμοποιήστε ένα πλήκτρο με Ctrl, Alt ή Super, για παράδειγμα Ctrl+F1.'
+  uk: 'Сама клавіша %{hotkey} не доходить до застосунку. Використовуйте клавішу з Ctrl, Alt або Super, наприклад Ctrl+F1.'
+hold.taken:
+  en: 'COSMIC already uses %{hotkey} for another shortcut. Choose another key.'
+  it: 'COSMIC usa già %{hotkey} per un''altra scorciatoia. Scegli un altro tasto.'
+  de: 'COSMIC verwendet %{hotkey} bereits für ein anderes Tastenkürzel. Wähle eine andere Taste.'
+  es: 'COSMIC ya usa %{hotkey} para otro atajo. Elige otra tecla.'
+  pt: 'O COSMIC já usa %{hotkey} para outro atalho. Escolha outra tecla.'
+  fr: 'COSMIC utilise déjà %{hotkey} pour un autre raccourci. Choisissez une autre touche.'
+  pl: 'COSMIC używa już %{hotkey} do innego skrótu. Wybierz inny klawisz.'
+  el: 'Το COSMIC χρησιμοποιεί ήδη το %{hotkey} για άλλη συντόμευση. Επιλέξτε άλλο πλήκτρο.'
+  uk: 'COSMIC уже використовує %{hotkey} для іншого скорочення. Виберіть іншу клавішу.'
+hold.all_warning:
+  en: '“All keys” is on: every X11 app can read what you type, passwords included. With a key that uses Ctrl, Alt or Super the narrower option is enough.'
+  it: '«Tutti i tasti» è attiva: ogni app X11 può leggere quello che scrivi, password comprese. Con un tasto con Ctrl, Alt o Super basta l''opzione più ristretta.'
+  de: '„Alle Tasten“ ist aktiv: Jede X11-App kann mitlesen, was du tippst, auch Passwörter. Mit einer Taste mit Ctrl, Alt oder Super reicht die engere Option.'
+  es: '«Todas las teclas» está activada: cualquier app X11 puede leer lo que escribes, contraseñas incluidas. Con una tecla con Ctrl, Alt o Super basta la opción más restringida.'
+  pt: '«Todas as teclas» está ativa: qualquer app X11 pode ler o que escreve, palavras-passe incluídas. Com uma tecla com Ctrl, Alt ou Super basta a opção mais restrita.'
+  fr: '« Toutes les touches » est activée : toute application X11 peut lire ce que vous tapez, mots de passe compris. Avec une touche utilisant Ctrl, Alt ou Super, l''option plus restreinte suffit.'
+  pl: 'Włączona jest opcja „Wszystkie przyciski”: każda aplikacja X11 może odczytać to, co piszesz, także hasła. Przy klawiszu z Ctrl, Alt lub Super wystarczy węższa opcja.'
+  el: 'Η επιλογή «Όλα τα πλήκτρα» είναι ενεργή: κάθε εφαρμογή X11 μπορεί να διαβάσει ό,τι πληκτρολογείτε, και τους κωδικούς. Με πλήκτρο με Ctrl, Alt ή Super αρκεί η πιο περιορισμένη επιλογή.'
+  uk: 'Увімкнено «Усі клавіші»: кожен застосунок X11 може читати все, що ви набираєте, зокрема паролі. Для клавіші з Ctrl, Alt або Super достатньо вужчого варіанта.'
+setup.shortcuts.intercepted:
+  en: 'COSMIC grabs %{keys} and the app does not see the release. Update to remove them from COSMIC; a copy is saved first.'
+  it: 'COSMIC cattura %{keys} e l''app non vede il rilascio. Aggiorna per toglierli da COSMIC; prima salva una copia.'
+  de: 'COSMIC fängt %{keys} ab und die App sieht das Loslassen nicht. Aktualisiere, um sie aus COSMIC zu entfernen; vorher wird eine Kopie gespeichert.'
+  es: 'COSMIC captura %{keys} y la app no ve cuándo sueltas. Actualiza para quitarlas de COSMIC; antes se guarda una copia.'
+  pt: 'O COSMIC captura %{keys} e a app não vê a libertação. Atualize para as retirar do COSMIC; antes é guardada uma cópia.'
+  fr: 'COSMIC intercepte %{keys} et l''application ne voit pas le relâchement. Mettez à jour pour les retirer de COSMIC ; une copie est d''abord enregistrée.'
+  pl: 'COSMIC przechwytuje %{keys} i aplikacja nie widzi zwolnienia. Zaktualizuj, aby usunąć je z COSMIC; najpierw zostanie zapisana kopia.'
+  el: 'Το COSMIC δεσμεύει τα %{keys} και η εφαρμογή δεν βλέπει την άφεση. Πατήστε ενημέρωση για να αφαιρεθούν από το COSMIC· πρώτα αποθηκεύεται αντίγραφο.'
+  uk: 'COSMIC перехоплює %{keys}, і застосунок не бачить відпускання. Оновіть, щоб прибрати їх із COSMIC; спершу буде збережено копію.'
+pill.confirm_hint:
+  en: Tab insert · Esc discard
+  it: Tab inserisci · Esc scarta
+  de: Tab einfügen · Esc verwerfen
+  es: Tab insertar · Esc descartar
+  pt: Tab inserir · Esc descartar
+  fr: Tab insérer · Échap annuler
+  pl: Tab wstaw · Esc odrzuć
+  el: Tab εισαγωγή · Esc απόρριψη
+  uk: Tab вставити · Esc відхилити
+pill.capture_hint:
+  en: Tab confirm · Esc cancel
+  it: Tab conferma · Esc annulla
+  de: Tab stoppt · Esc abbricht
+  es: Tab detiene · Esc cancela
+  pt: Tab termina · Esc cancela
+  fr: Tab arrête · Échap annule
+  pl: Tab zatrzymuje · Esc anuluje
+  el: Tab σταματά · Esc ακυρώνει
+  uk: Tab зупиняє · Esc скасовує
+error.microphone:
+  en: Microphone not available. Check it in the settings.
+  it: Microfono non disponibile. Controllalo nelle impostazioni.
+  de: Mikrofon nicht verfügbar. Prüfe es in den Einstellungen.
+  es: Micrófono no disponible. Revísalo en los ajustes.
+  pt: Microfone indisponível. Verifique-o nas configurações.
+  fr: Microphone indisponible. Vérifiez-le dans les paramètres.
+  pl: Mikrofon niedostępny. Sprawdź go w ustawieniach.
+  el: Το μικρόφωνο δεν είναι διαθέσιμο. Ελέγξτε το στις ρυθμίσεις.
+  uk: Мікрофон недоступний. Перевірте його в налаштуваннях.
+error.model:
+  en: Speech model not loaded. I will retry at the next dictation.
+  it: Modello vocale non caricato. Riprovo alla prossima dettatura.
+  de: Sprachmodell nicht geladen. Neuer Versuch beim nächsten Diktat.
+  es: Modelo de voz no cargado. Lo reintentaré en el próximo dictado.
+  pt: Modelo de voz não carregado. Tentarei de novo no próximo ditado.
+  fr: Modèle vocal non chargé. Nouvel essai à la prochaine dictée.
+  pl: Model mowy niezaładowany. Spróbuję przy następnym dyktowaniu.
+  el: Το μοντέλο ομιλίας δεν φορτώθηκε. Νέα προσπάθεια στην επόμενη υπαγόρευση.
+  uk: Мовну модель не завантажено. Спробую під час наступного диктування.
+error.transcription:
+  en: Transcription failed. Try again.
+  it: Trascrizione non riuscita. Riprova.
+  de: Transkription fehlgeschlagen. Versuche es erneut.
+  es: La transcripción ha fallado. Inténtalo de nuevo.
+  pt: A transcrição falhou. Tente novamente.
+  fr: Échec de la transcription. Réessayez.
+  pl: Transkrypcja nie powiodła się. Spróbuj ponownie.
+  el: Η μεταγραφή απέτυχε. Δοκιμάστε ξανά.
+  uk: Не вдалося транскрибувати. Спробуйте ще раз.
+error.inline_suggestion:
+  en: Inline suggestion unavailable in the focused field.
+  it: Suggerimento in linea non disponibile nel campo attivo.
+  de: Im aktiven Feld ist keine Inline-Vorschau verfügbar.
+  es: La sugerencia en línea no está disponible en el campo activo.
+  pt: A sugestão em linha não está disponível no campo ativo.
+  fr: La suggestion intégrée est indisponible dans le champ actif.
+  pl: Podgląd w tekście jest niedostępny w aktywnym polu.
+  el: Η ενσωματωμένη πρόταση δεν είναι διαθέσιμη στο ενεργό πεδίο.
+  uk: Вбудована підказка недоступна в активному полі.
+error.transcription_note:
+  en: Final transcription failed. Check the provisional text.
+  it: Trascrizione finale non riuscita. Controlla il testo provvisorio.
+  de: Endgültige Transkription fehlgeschlagen. Prüfe den vorläufigen Text.
+  es: La transcripción final ha fallado. Revisa el texto provisional.
+  pt: A transcrição final falhou. Verifique o texto provisório.
+  fr: Échec de la transcription finale. Vérifiez le texte provisoire.
+  pl: Końcowa transkrypcja nie powiodła się. Sprawdź tekst tymczasowy.
+  el: Η τελική μεταγραφή απέτυχε. Ελέγξτε το προσωρινό κείμενο.
+  uk: Фінальна транскрипція не вдалася. Перевірте попередній текст.

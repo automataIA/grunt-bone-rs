@@ -3,20 +3,18 @@
 //!
 //! The STT model is multilingual, so the interface must not be
 //! English-only: the language is read from the environment the way
-//! libcosmic's `DesktopLanguageRequester` does, and handed to `rust-i18n`
-//! — the same backend `gpui-component` uses internally, so one call also
-//! translates the widget library's own strings (date picker, menus).
+//! libcosmic's `DesktopLanguageRequester` does, and handed to `rust-i18n`.
 
 /// Environment variables in POSIX precedence order.
 const VARS: [&str; 4] = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"];
 
-/// `t!` as a gpui [`SharedString`](gpui::SharedString), which is what the
-/// widgets take. Same arguments as `t!`, interpolation included.
+/// Localized string as an owned `String` for egui widgets. Same arguments as
+/// `t!`, interpolation included.
 #[cfg(feature = "ui")]
 #[macro_export]
 macro_rules! ts {
     ($($arg:tt)*) => {
-        gpui::SharedString::from(rust_i18n::t!($($arg)*).into_owned())
+        rust_i18n::t!($($arg)*).into_owned()
     };
 }
 
@@ -43,6 +41,35 @@ fn language_code(value: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+static LOCALE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Serializes tests that mutate the process-global `rust-i18n` locale and
+/// restores the previous locale even if an assertion panics.
+#[cfg(test)]
+pub(crate) struct LocaleTestGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    previous: String,
+}
+
+#[cfg(test)]
+impl Drop for LocaleTestGuard {
+    fn drop(&mut self) {
+        rust_i18n::set_locale(&self.previous);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn locale_test_guard() -> LocaleTestGuard {
+    let lock = LOCALE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    LocaleTestGuard {
+        _lock: lock,
+        previous: rust_i18n::locale().to_string(),
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -51,12 +78,11 @@ mod tests {
     /// key. Runs on one thread's global locale, restored at the end.
     #[test]
     fn catalog_translates_and_falls_back() {
-        let previous = rust_i18n::locale().to_string();
+        let _guard = locale_test_guard();
         rust_i18n::set_locale("it");
         assert_eq!(rust_i18n::t!("tray.quit"), "Esci");
         rust_i18n::set_locale("ja");
         assert_eq!(rust_i18n::t!("tray.quit"), "Quit");
-        rust_i18n::set_locale(&previous);
     }
 
     /// Every shipped language answers in its own words. A locale that is
@@ -64,7 +90,7 @@ mod tests {
     /// which is what this catches.
     #[test]
     fn every_shipped_language_translates() {
-        let previous = rust_i18n::locale().to_string();
+        let _guard = locale_test_guard();
         for (language, quit) in [
             ("it", "Esci"),
             ("de", "Beenden"),
@@ -78,7 +104,6 @@ mod tests {
             rust_i18n::set_locale(language);
             assert_eq!(rust_i18n::t!("tray.quit"), quit, "locale {language}");
         }
-        rust_i18n::set_locale(&previous);
     }
 
     #[test]

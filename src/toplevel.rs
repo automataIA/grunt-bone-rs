@@ -15,7 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, event_created_child};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, event_created_child};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
     ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
@@ -57,6 +57,20 @@ pub fn active_app_id() -> Option<String> {
     let mut watcher = watcher()?.lock().ok()?;
     watcher.refresh().ok()?;
     watcher.active_app_id()
+}
+
+/// Identity of the focused toplevel on the persistent watcher connection.
+pub fn active_window() -> Option<wayland_backend::client::ObjectId> {
+    let mut watcher = watcher()?.lock().ok()?;
+    watcher.refresh().ok()?;
+    watcher
+        .state
+        .toplevels
+        .iter()
+        .find(|window| window.activated)?
+        .handle
+        .as_ref()
+        .map(Proxy::id)
 }
 
 fn watcher() -> Option<&'static Mutex<Toplevels>> {
@@ -283,9 +297,10 @@ impl Dispatch<ZcosmicToplevelHandleV1, ()> for State {
 /// The `state` argument is an array of `zcosmic_toplevel_handle_v1.state`
 /// values, native-endian.
 fn has_activated(states: &[u8]) -> bool {
-    states
-        .chunks_exact(4)
-        .any(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) == STATE_ACTIVATED)
+    let (chunks, _) = states.as_chunks::<4>();
+    chunks
+        .iter()
+        .any(|c| u32::from_ne_bytes(*c) == STATE_ACTIVATED)
 }
 
 #[cfg(test)]

@@ -60,6 +60,8 @@ xkb_symbols "grunt" {
 
 /// Keycodes as sent over the wire: xkb keycode minus 8.
 const KEY_RETURN: u32 = 28;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_LEFTSHIFT: u32 = 42;
 const KEY_V: u32 = 47;
 /// Bits 0 and 2 of the modifier mask are Shift and Control in the standard
 /// xkb real-modifier ordering.
@@ -85,12 +87,28 @@ pub fn paste_with(shift: bool) -> Result<()> {
     } else {
         MOD_CONTROL
     };
+    // Press the modifier keys as well as announcing the mask: newer
+    // cosmic-comp derives the modifier state from key events and drops a
+    // bare `modifiers()` request, so the app would see a plain `v`.
+    let held: &[u32] = if shift {
+        &[KEY_LEFTCTRL, KEY_LEFTSHIFT]
+    } else {
+        &[KEY_LEFTCTRL]
+    };
     with_keyboard(|kb| {
+        for &key in held {
+            kb.key(key, PRESSED);
+        }
         kb.modifiers(mods);
+        kb.flush()?;
+        thread::sleep(Duration::from_millis(20));
         kb.key(KEY_V, PRESSED);
         kb.flush()?;
         thread::sleep(Duration::from_millis(20));
         kb.key(KEY_V, RELEASED);
+        for &key in held.iter().rev() {
+            kb.key(key, RELEASED);
+        }
         kb.modifiers(0);
         kb.flush()
     })
@@ -261,5 +279,14 @@ mod tests {
     #[test]
     fn shift_and_control_are_distinct_bits() {
         assert_eq!(MOD_SHIFT | MOD_CONTROL, 0b101);
+    }
+
+    /// Wire keycodes are xkb keycodes minus 8; the pressed modifier keys must
+    /// land on the `<LCTL>`/`<LFSH>` entries of the uploaded keymap.
+    #[test]
+    fn modifier_keycodes_match_keymap() {
+        assert!(KEYMAP.contains(&format!("<LCTL> = {};", KEY_LEFTCTRL + 8)));
+        assert!(KEYMAP.contains(&format!("<LFSH> = {};", KEY_LEFTSHIFT + 8)));
+        assert!(KEYMAP.contains(&format!("<AV>   = {};", KEY_V + 8)));
     }
 }

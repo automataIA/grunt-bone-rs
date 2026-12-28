@@ -159,9 +159,12 @@ jobs:
           desktop-file-validate /usr/share/applications/grunt-bone-rs.desktop
           scripts/audit-linux-release.sh /usr/bin/grunt-bone-rs
 
+  desktop-packages:
+    uses: ./.github/workflows/desktop-packages.yml
+
   publish:
     name: publish-github-release
-    needs: [metadata, build, linux-compat]
+    needs: [metadata, build, linux-compat, desktop-packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -170,7 +173,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
 
@@ -199,6 +202,10 @@ jobs:
           mkdir "$windows_gpu"
           cp artifacts/grunt-bone-rs-windows-gpu/* "$windows_gpu/"
           zip -qr "release-assets/${windows_gpu}.zip" "$windows_gpu"
+
+          cp artifacts/grunt-bone-rs-installer-windows-x64/*.exe release-assets/
+          cp artifacts/grunt-bone-rs-installer-macos-arm64/*.dmg release-assets/
+          cp artifacts/grunt-bone-rs-installer-macos-x86_64/*.dmg release-assets/
 
           cd release-assets
           sha256sum -- * >SHA256SUMS

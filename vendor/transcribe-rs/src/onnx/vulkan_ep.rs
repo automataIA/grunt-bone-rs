@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 use ort::error::Error;
 use ort::session::builder::SessionBuilder;
-use ort::{AsPointer, sys};
+use ort::{sys, AsPointer};
 
 const EP_NAME: &str = "VulkanEP";
 
@@ -144,6 +144,9 @@ pub fn setup_encoder(builder: &mut SessionBuilder) -> Result<(), Error> {
         },
         "SessionOptionsAppendExecutionProvider_V2",
     )?;
-    log::info!("Vulkan EP aggiunto alla sessione encoder ({} device)", selected.len());
+    log::info!(
+        "Vulkan EP aggiunto alla sessione encoder ({} device)",
+        selected.len()
+    );
     Ok(())
 }

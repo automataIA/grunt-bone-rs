@@ -9,11 +9,12 @@ use anyhow::{Context, Result};
 use global_hotkey::hotkey::{Code, HotKey};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use rust_i18n::t;
-use tao::event::{Event, StartCause};
-use tao::event_loop::{ControlFlow, EventLoop};
 use tracing::{error, info, warn};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use winit::application::ApplicationHandler;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::WindowId;
 
 use crate::audio::Recorder;
 use crate::commands;
@@ -29,9 +30,12 @@ const IDLE_TICK: Duration = Duration::from_millis(500);
 /// A press shorter than this is a "tap": it locks hands-free dictation
 /// instead of stopping (Wispr Flow-style lock).
 const TAP_THRESHOLD: Duration = Duration::from_millis(400);
+/// How long quitting waits for the worker to finish and free the model.
+const WORKER_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often the live (partial) transcription refreshes while capturing
 /// a Grunt.
 const GRUNT_PARTIAL_EVERY: Duration = Duration::from_millis(1500);
+const DICTATION_PARTIAL_EVERY: Duration = Duration::from_millis(550);
 /// Stop refreshing partials past this much audio: re-transcribing the
 /// whole take gets linearly slower, and a note this long is edited at
 /// the end anyway.
@@ -45,9 +49,22 @@ const STREAMING_MIN_TAKE: Duration = Duration::from_secs(6);
 /// words said while reaching for the key still make it into the take.
 const STOP_HOLD: Duration = Duration::from_secs(1);
 
+/// Time for the keyboard focus to return once the pill is gone.
+const FOCUS_RETURN: Duration = Duration::from_millis(100);
+
 /// Messages handled by the STT worker thread.
 enum WorkerMsg {
-    Transcribe(Vec<f32>),
+    /// The tail of a finished dictation. The preview pill's stdin comes
+    /// along when the text has to be confirmed there before pasting.
+    Transcribe(
+        Vec<f32>,
+        Option<ChildStdin>,
+        Option<u32>,
+        Option<PreviewTarget>,
+    ),
+    /// The pill accepted the suggestion: paste it.
+    #[cfg_attr(not(feature = "ui"), allow(dead_code))]
+    Deliver,
     /// A finished slice of a dictation still being recorded: transcribed
     /// now and kept as the prefix of the next `Transcribe`.
     Commit(Vec<f32>),
@@ -57,10 +74,169 @@ enum WorkerMsg {
     /// Live re-transcription of the audio captured so far; the text goes
     /// to the capture window as a `partial` line.
     GruntPartial(Vec<f32>),
+    /// Provisional F8 transcription for the pill or the inline composition.
+    DictationPartial(Vec<f32>, u32),
     /// Full take of a Grunt; the text goes to that window's own stdin as
     /// a `final` line (moved out of the shared pipe so a new capture
     /// can start without stealing it).
     GruntFinal(Vec<f32>, ChildStdin),
+}
+
+struct PreviewTarget {
+    #[cfg(target_os = "linux")]
+    window: Option<wayland_backend::client::ObjectId>,
+}
+
+impl PreviewTarget {
+    #[cfg(feature = "ui")]
+    fn focused() -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            window: crate::toplevel::active_window(),
+        }
+    }
+
+    fn wait_for_focus(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(window) = &self.window {
+            let deadline = Instant::now() + FOCUS_RETURN;
+            loop {
+                if crate::toplevel::active_window().as_ref() == Some(window) {
+                    return true;
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return false;
+                }
+                std::thread::sleep(remaining.min(Duration::from_millis(10)));
+            }
+        }
+        std::thread::sleep(FOCUS_RETURN);
+        true
+    }
+}
+
+#[cfg(target_os = "linux")]
+enum InlineMessage {
+    Start(u32, Option<wayland_backend::client::ObjectId>),
+    Preview(u32, String),
+    EndCapture(u32),
+    Finish(u32, String),
+    Cancel(u32),
+}
+
+#[cfg(target_os = "linux")]
+fn spawn_inline_input(
+    proxy: winit::event_loop::EventLoopProxy<DaemonEvent>,
+    take_generation: Arc<AtomicU32>,
+) -> mpsc::Sender<InlineMessage> {
+    use crate::inline_wayland::Session;
+
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut session = match Session::connect() {
+            Ok(session) => session,
+            Err(e) => {
+                warn!("cannot register inline input method: {e:#}");
+                return;
+            }
+        };
+        let _ = crate::toplevel::active_window();
+        let mut active = None;
+        let mut capture_open = false;
+        let mut window = None;
+        loop {
+            let current = |generation| take_generation.load(Ordering::Acquire) == generation;
+            if active.is_some_and(|generation| !current(generation)) {
+                active = None;
+                capture_open = false;
+                if let Err(e) = session.cancel() {
+                    warn!("cannot cancel stale inline dictation: {e:#}");
+                }
+            }
+            if let Err(e) = session.dispatch_idle() {
+                warn!("inline input method disconnected: {e:#}");
+                break;
+            }
+            if let Some(key) = session.take_capture_key()
+                && capture_open
+                && let Some(generation) = active
+                && current(generation)
+            {
+                capture_open = false;
+                if proxy
+                    .send_event(DaemonEvent::InlineKey(generation, key))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            let msg = match rx.recv_timeout(Duration::from_millis(10)) {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
+            let focused = |window: &Option<_>| {
+                window.is_some() && crate::toplevel::active_window().as_ref() == window.as_ref()
+            };
+            let result = match msg {
+                InlineMessage::Start(generation, target) if current(generation) => {
+                    active = None;
+                    capture_open = false;
+                    window = target;
+                    session.cancel().and_then(|()| {
+                        if focused(&window) && session.begin()? {
+                            active = Some(generation);
+                            capture_open = true;
+                        }
+                        Ok(())
+                    })
+                }
+                InlineMessage::Preview(generation, text)
+                    if capture_open && active == Some(generation) && current(generation) =>
+                {
+                    if focused(&window) {
+                        session.preview(&text).map(|_| ())
+                    } else {
+                        active = None;
+                        capture_open = false;
+                        session.cancel()
+                    }
+                }
+                InlineMessage::EndCapture(generation) if active == Some(generation) => {
+                    capture_open = false;
+                    session.end_capture()
+                }
+                InlineMessage::Finish(generation, text) if current(generation) => {
+                    let target = active.take();
+                    capture_open = false;
+                    let result =
+                        if target == Some(generation) && focused(&window) && current(generation) {
+                            session.finish(&text)
+                        } else {
+                            session.cancel().map(|()| false)
+                        };
+                    if matches!(result, Ok(true)) {
+                        info!("inline dictation committed");
+                    } else if current(generation) {
+                        dictation_error_notice(None, true, &t!("error.inline_suggestion"));
+                    }
+                    result.map(|_| ())
+                }
+                InlineMessage::Cancel(generation) if active == Some(generation) => {
+                    active = None;
+                    capture_open = false;
+                    session.cancel()
+                }
+                _ => Ok(()),
+            };
+            if let Err(e) = result {
+                warn!("inline dictation failed: {e:#}");
+            }
+        }
+        let _ = session.cancel();
+    });
+    tx
 }
 
 /// Shared handle to the current capture window's stdin.
@@ -73,9 +249,164 @@ fn grunt_send(pipe: &GruntPipe, msg: &str) {
     }
 }
 
+/// Write one protocol line; false when the window is gone.
+fn send_line(stdin: &mut ChildStdin, msg: &str) -> bool {
+    writeln!(stdin, "{msg}")
+        .and_then(|()| stdin.flush())
+        .is_ok()
+}
+
+/// Dismiss the pill holding a suggestion, if any. The text stays in the
+/// history.
+fn close_suggestion(pipe: &GruntPipe) {
+    if let Some(mut stdin) = pipe.lock().unwrap().take() {
+        send_line(&mut stdin, "quit");
+    }
+}
+
+/// What the worker does with a finished dictation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    /// Leave the text in the pill, waiting for Tab.
+    Suggest,
+    /// Paste (or copy) right away.
+    Deliver,
+    /// A voice command threw the dictation away.
+    Drop,
+}
+
+/// Any pill not chosen for `Suggest` has to be closed by the caller.
+fn route(has_pill: bool, mode: InjectMode, text: &str, action: commands::PostAction) -> Route {
+    if action == commands::PostAction::Discard {
+        Route::Drop
+    } else if has_pill && mode == InjectMode::Paste && !text.is_empty() {
+        Route::Suggest
+    } else {
+        Route::Deliver
+    }
+}
+
 /// One-line-safe encoding for transcript text on the stdin protocol.
 fn escape_line(text: &str) -> String {
     text.replace('\\', "\\\\").replace('\n', "\\n")
+}
+
+fn error_line(message: &str) -> String {
+    format!("error {}", escape_line(message))
+}
+
+/// Make a failure visible in a pill of its own. Without the `ui` feature
+/// the log written by the caller is all there is.
+fn show_error(message: &str) {
+    #[cfg(feature = "ui")]
+    match spawn_pill(false) {
+        Ok(mut child) => {
+            if let Some(mut stdin) = child.stdin.take() {
+                send_line(&mut stdin, &error_line(message));
+            }
+            // Reap it once it leaves.
+            std::thread::spawn(move || child.wait());
+        }
+        Err(e) => warn!("cannot show the error pill: {e}"),
+    }
+    #[cfg(not(feature = "ui"))]
+    let _ = message;
+}
+
+/// Show a failure in the window that already belongs to the take, or in a
+/// new pill when there is none (or it is gone).
+fn report_error(stdin: Option<ChildStdin>, message: &str) {
+    let sent = stdin.is_some_and(|mut stdin| send_line(&mut stdin, &error_line(message)));
+    if !sent {
+        show_error(message);
+    }
+}
+
+fn dictation_error_notice(stdin: Option<ChildStdin>, inline: bool, message: &str) {
+    #[cfg(target_os = "linux")]
+    if inline {
+        let notify = || -> zbus::Result<()> {
+            let connection = zbus::blocking::Connection::session()?;
+            connection.call_method(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                Some("org.freedesktop.Notifications"),
+                "Notify",
+                &(
+                    "Grunt Bone",
+                    0u32,
+                    "",
+                    "Grunt Bone",
+                    message,
+                    Vec::<&str>::new(),
+                    std::collections::HashMap::<&str, zbus::zvariant::Value<'_>>::new(),
+                    -1i32,
+                ),
+            )?;
+            Ok(())
+        };
+        if let Err(e) = notify() {
+            warn!("cannot show dictation notification: {e}");
+        }
+        return;
+    }
+    let _ = inline;
+    report_error(stdin, message);
+}
+
+/// Hand a finished take to the worker; `processing` stays set until it
+/// answers, unless there is no worker left to answer.
+fn send_take(worker_tx: &mpsc::Sender<WorkerMsg>, processing: &AtomicBool, take: WorkerMsg) {
+    processing.store(true, Ordering::Relaxed);
+    let Err(mpsc::SendError(take)) = worker_tx.send(take) else {
+        return;
+    };
+    processing.store(false, Ordering::Relaxed);
+    error!("the transcription worker is gone");
+    match take {
+        WorkerMsg::Transcribe(_, pill, inline, _) => {
+            dictation_error_notice(pill, inline.is_some(), &t!("error.transcription"));
+        }
+        WorkerMsg::GruntFinal(_, stdin) => {
+            report_error(Some(stdin), &t!("error.transcription_note"));
+        }
+        _ => {}
+    }
+}
+
+/// The model in `slot`, loading it first if an earlier attempt failed.
+fn ensure_loaded<T>(slot: &mut Option<T>, load: impl FnOnce() -> Result<T>) -> Option<&mut T> {
+    if slot.is_none() {
+        match load() {
+            Ok(model) => {
+                info!("transcriber ready");
+                *slot = Some(model);
+            }
+            Err(e) => error!("cannot load model: {e:#}"),
+        }
+    }
+    slot.as_mut()
+}
+
+/// Message key to show for a dictation: only a failure that leaves nothing
+/// to deliver is one the user has to hear about.
+fn dictation_error(failed: Option<&'static str>, whole: &str) -> Option<&'static str> {
+    failed.filter(|_| whole.is_empty())
+}
+
+/// Whether a release ends a tap (locks hands-free) rather than a hold.
+/// `opened` is when the microphone was ready, which can be seconds after
+/// the press.
+fn is_tap(pressed: Instant, released: Instant, opened: Instant) -> bool {
+    // macOS delivers hotkey events on the main loop, which `start()` blocks:
+    // the release timestamp is unreliable there, so keep measuring from when
+    // the microphone opened.
+    let from = if cfg!(target_os = "macos") {
+        opened
+    } else {
+        pressed
+    };
+    released.saturating_duration_since(from) < TAP_THRESHOLD
 }
 
 /// Apply the explicit 9 dB preset immediately before STT. If preprocessing
@@ -140,10 +471,90 @@ fn spawn_grunt_capture(pipe: &GruntPipe) -> Option<Child> {
     }
 }
 
-pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Acceleration) -> Result<()> {
+/// Start a pill process (`<exe> ui --live-pill`) with a piped stdin.
+#[cfg(feature = "ui")]
+fn spawn_pill(capture_keys: bool) -> std::io::Result<Child> {
+    let mut command = ProcessCommand::new(std::env::current_exe()?);
+    command.args(["ui", "--live-pill"]).stdin(Stdio::piped());
+    if capture_keys {
+        command.arg("--capture-keys");
+    }
+    command.spawn()
+}
+
+#[cfg(feature = "ui")]
+fn spawn_capture_preview(
+    pipe: &GruntPipe,
+    proxy: winit::event_loop::EventLoopProxy<DaemonEvent>,
+    generation: u32,
+) -> std::io::Result<()> {
+    let mut child = spawn_pill(true)?;
+    *pipe.lock().unwrap() = child.stdin.take();
+    std::thread::spawn(move || {
+        let accepted = match child.wait() {
+            Ok(status) => status.code() == Some(crate::live_pill::ACCEPTED),
+            Err(e) => {
+                warn!("cannot wait for the capture preview: {e}");
+                false
+            }
+        };
+        let _ = proxy.send_event(DaemonEvent::PreviewClosed(generation, accepted));
+    });
+    Ok(())
+}
+
+/// Spawn the live dictation preview pill (`<exe> ui --live-pill`),
+/// handing its stdin to `pipe`. Its exit code is the answer to a
+/// suggestion, so a thread waits for it (which also reaps the process).
+#[cfg(feature = "ui")]
+fn spawn_live_preview(pipe: &GruntPipe, worker_tx: &mpsc::Sender<WorkerMsg>) -> bool {
+    match spawn_pill(false) {
+        Ok(mut child) => {
+            *pipe.lock().unwrap() = child.stdin.take();
+            let worker_tx = worker_tx.clone();
+            std::thread::spawn(move || match child.wait() {
+                Ok(status) if status.code() == Some(crate::live_pill::ACCEPTED) => {
+                    let _ = worker_tx.send(WorkerMsg::Deliver);
+                }
+                Ok(_) => {}
+                Err(e) => warn!("cannot wait for the preview pill: {e}"),
+            });
+            true
+        }
+        Err(e) => {
+            warn!("cannot start live preview pill: {e}");
+            false
+        }
+    }
+}
+
+#[cfg(not(feature = "ui"))]
+fn spawn_live_preview(_pipe: &GruntPipe, _worker_tx: &mpsc::Sender<WorkerMsg>) -> bool {
+    false
+}
+
+pub fn run(
+    config: Config,
+    first_run: bool,
+    acceleration: crate::stt::Acceleration,
+    inline_suggestion: bool,
+) -> Result<()> {
+    anyhow::ensure!(
+        !inline_suggestion || std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        "--inline-suggestion requires a Wayland session"
+    );
+    // Hotkey events are stamped as they arrive: the loop that reads them can
+    // be blocked for seconds while a microphone opens. Must be set before the
+    // hotkey manager exists.
+    let (hotkey_tx, hotkey_rx) = mpsc::channel::<(GlobalHotKeyEvent, Instant)>();
+    GlobalHotKeyEvent::set_event_handler(Some(move |event| {
+        let _ = hotkey_tx.send((event, Instant::now()));
+    }));
+
     // Live-toggleable options (tray menu flips them without a restart).
     let voice_commands = Arc::new(AtomicBool::new(config.voice_commands));
     let clipboard_only = Arc::new(AtomicBool::new(config.clipboard_only));
+    let confirm_with_tab = Arc::new(AtomicBool::new(config.confirm_with_tab));
     let audio_cues = Arc::new(AtomicBool::new(config.audio_cues));
     let stationary_noise_reduction = Arc::new(AtomicBool::new(config.stationary_noise_reduction));
     let auto_stop_ms = Arc::new(AtomicU32::new(config.auto_stop_silence_ms));
@@ -164,6 +575,24 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
 
     // Set while a transcription is in flight; drives the tray badge.
     let processing = Arc::new(AtomicBool::new(false));
+    let take_generation = Arc::new(AtomicU32::new(0));
+    let event_loop: EventLoop<DaemonEvent> = EventLoop::with_user_event()
+        .build()
+        .context("cannot create winit event loop")?;
+    // Let COSMIC deliver its initial toplevel states before the first hotkey.
+    // The preview still refreshes the current target when a take starts.
+    #[cfg(all(target_os = "linux", feature = "ui"))]
+    if !inline_suggestion && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        std::thread::spawn(|| {
+            let _ = crate::toplevel::active_window();
+        });
+    }
+    #[cfg(target_os = "linux")]
+    let inline_tx = inline_suggestion
+        .then(|| spawn_inline_input(event_loop.create_proxy(), Arc::clone(&take_generation)));
+    #[cfg(target_os = "linux")]
+    let worker_inline_tx = inline_tx.clone();
+    let worker_take_generation = Arc::clone(&take_generation);
 
     // Stdin of the current Grunt capture window (shared with the worker,
     // which streams partial transcripts into it).
@@ -175,22 +604,32 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     let worker_clip = Arc::clone(&clipboard_only);
     let worker_processing = Arc::clone(&processing);
     let worker_grunt_pipe = Arc::clone(&grunt_pipe);
+    let live_pipe: GruntPipe = Arc::new(Mutex::new(None));
+    let worker_live_pipe = Arc::clone(&live_pipe);
+    // Stdin of the pill that is waiting for Tab / Esc.
+    let suggestion: GruntPipe = Arc::new(Mutex::new(None));
+    let worker_suggestion = Arc::clone(&suggestion);
     let worker_dict = Arc::clone(&dictionary);
     let worker_cleanup = Arc::clone(&cleanup_options);
     let worker_noise_reduction = Arc::clone(&stationary_noise_reduction);
+    let (done_tx, worker_done) = mpsc::channel::<()>();
     std::thread::spawn(move || {
-        let mut transcriber = match Transcriber::load_best(acceleration) {
-            Ok(t) => t,
-            Err(e) => {
-                error!("cannot load model: {e:#}");
-                return;
-            }
-        };
-        info!("transcriber ready");
+        // Declared first so it drops last, after the model.
+        let _done = done_tx;
+        // A failed load is retried by the next take that needs the model.
+        let load = || Transcriber::load_best(acceleration);
+        let mut transcriber = None;
+        if ensure_loaded(&mut transcriber, load).is_none() {
+            dictation_error_notice(None, inline_suggestion, &t!("error.model"));
+        }
+        // Audio of commits that found no model, kept for the next attempt.
+        let mut untranscribed: Vec<f32> = Vec::new();
         let mut last_transcript = String::new();
         // Transcript of the slices already committed by the dictation
         // currently being recorded; empty outside streaming mode.
         let mut committed = String::new();
+        // Text and action of the suggestion waiting in the pill.
+        let mut pending: Option<(String, commands::PostAction)> = None;
         // Everything a fresh transcript goes through before it is used:
         // disfluency cleanup on the raw ASR text, then the personal
         // dictionary (whose replacements must survive the cleanup).
@@ -205,7 +644,18 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                 detected_inject
             }
         };
-        while let Ok(msg) = worker_rx.recv() {
+        let deliver = |text: &str, action: commands::PostAction| {
+            if let Err(e) = inject::inject(text, inject_mode(&worker_clip)) {
+                error!("text injection failed: {e:#}");
+            } else if action == commands::PostAction::PressEnter
+                && let Err(e) = inject::press_enter()
+            {
+                error!("press enter failed: {e:#}");
+            }
+        };
+        loop {
+            let Ok(msg) = worker_rx.recv() else { break };
+
             // Drain whatever queued up while we were transcribing, so
             // stale Grunt partials collapse into the newest one (and are
             // dropped entirely once the final take is in the queue).
@@ -217,14 +667,23 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                 .iter()
                 .rposition(|m| matches!(m, WorkerMsg::GruntPartial(_)));
             let has_final = batch.iter().any(|m| matches!(m, WorkerMsg::GruntFinal(..)));
+            let last_dict_partial = batch
+                .iter()
+                .rposition(|m| matches!(m, WorkerMsg::DictationPartial(..)));
+            // A final dictation take in the batch means its tail is
+            // already being transcribed for pasting: drop stale partials.
+            let has_dict_final = batch.iter().any(|m| matches!(m, WorkerMsg::Transcribe(..)));
             for (i, msg) in batch.into_iter().enumerate() {
                 match msg {
                     WorkerMsg::GruntPartial(samples) => {
                         if has_final || Some(i) != last_partial {
                             continue; // superseded
                         }
+                        let Some(transcriber) = transcriber.as_mut() else {
+                            continue;
+                        };
                         match transcribe_microphone_audio(
-                            &mut transcriber,
+                            transcriber,
                             &samples,
                             worker_noise_reduction.load(Ordering::Relaxed),
                         ) {
@@ -235,39 +694,91 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                             Err(e) => error!("partial transcription failed: {e:#}"),
                         }
                     }
-                    WorkerMsg::GruntFinal(samples, mut stdin) => {
+                    WorkerMsg::DictationPartial(samples, generation) => {
+                        if has_dict_final
+                            || Some(i) != last_dict_partial
+                            || worker_take_generation.load(Ordering::Acquire) != generation
+                        {
+                            continue; // superseded
+                        }
+                        let Some(transcriber) = transcriber.as_mut() else {
+                            continue;
+                        };
                         match transcribe_microphone_audio(
-                            &mut transcriber,
+                            transcriber,
                             &samples,
                             worker_noise_reduction.load(Ordering::Relaxed),
                         ) {
                             Ok(result) => {
-                                info!(
-                                    rtf = format!("{:.3}", result.rtf()),
-                                    text = result.text,
-                                    "grunt transcribed"
-                                );
-                                let _ =
-                                    writeln!(stdin, "final {}", escape_line(&polish(&result.text)));
-                                let _ = stdin.flush();
+                                let whole = crate::streaming::join(&committed, &result.text);
+                                #[cfg(target_os = "linux")]
+                                if let Some(tx) = &worker_inline_tx {
+                                    if !whole.is_empty()
+                                        && worker_take_generation.load(Ordering::Acquire)
+                                            == generation
+                                    {
+                                        let _ = tx.send(InlineMessage::Preview(
+                                            generation,
+                                            polish(&whole),
+                                        ));
+                                    }
+                                    continue;
+                                }
+                                let mut pipe = worker_live_pipe.lock().unwrap();
+                                if worker_take_generation.load(Ordering::Acquire) == generation
+                                    && let Some(stdin) = pipe.as_mut()
+                                {
+                                    send_line(
+                                        stdin,
+                                        &format!("partial {}", escape_line(&polish(&whole))),
+                                    );
+                                }
                             }
-                            Err(e) => {
-                                error!("grunt transcription failed: {e:#}");
-                                let _ = writeln!(stdin, "quit");
-                            }
+                            Err(e) => error!("live dictation partial failed: {e:#}"),
+                        }
+                    }
+                    WorkerMsg::GruntFinal(samples, mut stdin) => {
+                        match ensure_loaded(&mut transcriber, load) {
+                            None => report_error(Some(stdin), &t!("error.model")),
+                            Some(transcriber) => match transcribe_microphone_audio(
+                                transcriber,
+                                &samples,
+                                worker_noise_reduction.load(Ordering::Relaxed),
+                            ) {
+                                Ok(result) => {
+                                    info!(
+                                        rtf = format!("{:.3}", result.rtf()),
+                                        "grunt transcribed"
+                                    );
+                                    let _ = writeln!(
+                                        stdin,
+                                        "final {}",
+                                        escape_line(&polish(&result.text))
+                                    );
+                                    let _ = stdin.flush();
+                                }
+                                Err(e) => {
+                                    error!("grunt transcription failed: {e:#}");
+                                    report_error(Some(stdin), &t!("error.transcription_note"));
+                                }
+                            },
                         }
                         worker_processing.store(false, Ordering::Relaxed);
                         // stdin drops here; the capture window ignores
                         // EOF once it has the final text.
                     }
                     WorkerMsg::Commit(samples) => {
+                        untranscribed.extend(samples);
+                        let Some(transcriber) = ensure_loaded(&mut transcriber, load) else {
+                            continue;
+                        };
                         match transcribe_microphone_audio(
-                            &mut transcriber,
-                            &samples,
+                            transcriber,
+                            &std::mem::take(&mut untranscribed),
                             worker_noise_reduction.load(Ordering::Relaxed),
                         ) {
                             Ok(result) => {
-                                info!(text = result.text, "committed while recording");
+                                info!("committed while recording");
                                 committed = crate::streaming::join(&committed, &result.text);
                             }
                             // The audio is gone either way; the take just
@@ -275,64 +786,149 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                             Err(e) => error!("commit transcription failed: {e:#}"),
                         }
                     }
-                    WorkerMsg::DiscardCommits => committed.clear(),
-                    WorkerMsg::Transcribe(samples) => {
+                    WorkerMsg::DiscardCommits => {
+                        committed.clear();
+                        untranscribed.clear();
+                    }
+                    WorkerMsg::Transcribe(samples, stdin, inline, confirmed) => {
+                        // A newer take replaces an unanswered suggestion.
+                        close_suggestion(&worker_suggestion);
+                        pending = None;
                         // The tail can be shorter than one inference is
                         // worth (or empty) when everything was already
                         // committed; the take is then the prefix alone.
+                        untranscribed.extend(samples);
+                        let samples = std::mem::take(&mut untranscribed);
+                        let mut failed = None;
                         let tail = if samples.len() > audio_min_samples() {
-                            match transcribe_microphone_audio(
-                                &mut transcriber,
-                                &samples,
-                                worker_noise_reduction.load(Ordering::Relaxed),
-                            ) {
-                                Ok(result) => {
-                                    info!(
-                                        rtf = format!("{:.3}", result.rtf()),
-                                        text = result.text,
-                                        "transcribed"
-                                    );
-                                    result.text
-                                }
-                                Err(e) => {
-                                    error!("transcription failed: {e:#}");
+                            match ensure_loaded(&mut transcriber, load) {
+                                None => {
+                                    failed = Some("error.model");
                                     String::new()
                                 }
+                                Some(transcriber) => match transcribe_microphone_audio(
+                                    transcriber,
+                                    &samples,
+                                    worker_noise_reduction.load(Ordering::Relaxed),
+                                ) {
+                                    Ok(result) => {
+                                        info!(rtf = format!("{:.3}", result.rtf()), "transcribed");
+                                        result.text
+                                    }
+                                    Err(e) => {
+                                        error!("transcription failed: {e:#}");
+                                        failed = Some("error.transcription");
+                                        String::new()
+                                    }
+                                },
                             }
                         } else {
                             String::new()
                         };
                         let whole = crate::streaming::join(&committed, &tail);
                         committed.clear();
-                        if !whole.is_empty() {
+                        if let Some(key) = dictation_error(failed, &whole) {
+                            #[cfg(target_os = "linux")]
+                            if let (Some(generation), Some(tx)) = (inline, &worker_inline_tx) {
+                                let _ = tx.send(InlineMessage::Cancel(generation));
+                            }
+                            dictation_error_notice(stdin, inline.is_some(), &t!(key));
+                            worker_processing.store(false, Ordering::Relaxed);
+                            continue;
+                        }
+                        let (text, action) = if whole.is_empty() {
+                            (String::new(), commands::PostAction::None)
+                        } else {
                             let fixed = polish(&whole);
-                            let (text, action) = if worker_voice.load(Ordering::Relaxed) {
+                            if worker_voice.load(Ordering::Relaxed) {
                                 commands::extract(&fixed)
                             } else {
                                 (fixed, commands::PostAction::None)
-                            };
-                            if action == commands::PostAction::Discard {
-                                info!("voice command: dictation discarded");
-                            } else {
-                                if !text.is_empty() {
-                                    last_transcript = text.clone();
-                                    // Best-effort dictation history.
-                                    if let Err(e) = crate::history::add(&text) {
-                                        warn!("cannot save history: {e:#}");
-                                    }
+                            }
+                        };
+                        if action == commands::PostAction::Discard {
+                            info!("voice command: dictation discarded");
+                        } else if !text.is_empty() {
+                            last_transcript = text.clone();
+                            // Best-effort dictation history.
+                            if let Err(e) = crate::history::add(&text) {
+                                warn!("cannot save history: {e:#}");
+                            }
+                        }
+                        #[cfg(target_os = "linux")]
+                        if let Some(generation) = inline {
+                            worker_processing.store(false, Ordering::Relaxed);
+                            if let Some(tx) = &worker_inline_tx {
+                                let message =
+                                    if text.is_empty() || action == commands::PostAction::Discard {
+                                        InlineMessage::Cancel(generation)
+                                    } else {
+                                        InlineMessage::Finish(generation, text)
+                                    };
+                                if tx.send(message).is_err() {
+                                    dictation_error_notice(
+                                        None,
+                                        true,
+                                        &t!("error.inline_suggestion"),
+                                    );
                                 }
-                                if let Err(e) = inject::inject(&text, inject_mode(&worker_clip)) {
-                                    error!("text injection failed: {e:#}");
-                                } else if action == commands::PostAction::PressEnter
-                                    && let Err(e) = inject::press_enter()
-                                {
-                                    error!("press enter failed: {e:#}");
+                            }
+                            continue;
+                        }
+                        let mode = inject_mode(&worker_clip);
+                        let next = route(stdin.is_some(), mode, &text, action);
+                        match stdin {
+                            Some(mut stdin) if next == Route::Suggest => {
+                                let line = format!("final {}", escape_line(&text));
+                                if send_line(&mut stdin, &line) {
+                                    *worker_suggestion.lock().unwrap() = Some(stdin);
+                                    pending = Some((text, action));
+                                } else {
+                                    deliver(&text, action);
+                                }
+                            }
+                            stdin => {
+                                if let Some(mut stdin) = stdin {
+                                    send_line(&mut stdin, "quit");
+                                }
+                                if next == Route::Deliver {
+                                    if let Some(target) = confirmed {
+                                        if mode == InjectMode::Paste && !target.wait_for_focus() {
+                                            info!(
+                                                "dictation target lost focus, copying transcript"
+                                            );
+                                            if let Err(e) =
+                                                inject::inject(&text, InjectMode::ClipboardOnly)
+                                            {
+                                                error!("cannot copy dictation: {e:#}");
+                                            }
+                                        } else {
+                                            deliver(&text, action);
+                                        }
+                                    } else {
+                                        deliver(&text, action);
+                                    }
                                 }
                             }
                         }
                         worker_processing.store(false, Ordering::Relaxed);
                     }
+                    WorkerMsg::Deliver => {
+                        if let Some((text, action)) = pending.take() {
+                            worker_suggestion.lock().unwrap().take();
+                            // Let the keyboard go back to the application.
+                            std::thread::sleep(FOCUS_RETURN);
+                            deliver(&text, action);
+                        }
+                    }
                     WorkerMsg::PasteLast => {
+                        // With a suggestion open the paste would land in
+                        // the pill: accept it instead. Dropping stdin right
+                        // after is fine, `accept` is read before the EOF.
+                        let open = worker_suggestion.lock().unwrap().take();
+                        if open.is_some_and(|mut stdin| send_line(&mut stdin, "accept")) {
+                            continue;
+                        }
                         if last_transcript.is_empty() {
                             info!("no transcript to re-paste yet");
                         } else if let Err(e) =
@@ -346,16 +942,12 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         }
     });
 
-    // Note: on first run under WSLg/fresh GTK sessions this can take
-    // several seconds (at-spi/dbus timeouts inside gtk_init).
-    let event_loop: EventLoop<()> = EventLoop::new();
-
     // Register the global hotkeys (keep the manager alive for the whole run).
-    let mut hotkey: HotKey = config
+    let hotkey: HotKey = config
         .hotkey
         .parse()
         .with_context(|| format!("invalid hotkey \"{}\"", config.hotkey))?;
-    let mut paste_hotkey: Option<HotKey> = match config.hotkey_paste_last.parse() {
+    let paste_hotkey: Option<HotKey> = match config.hotkey_paste_last.parse() {
         Ok(hk) => Some(hk),
         Err(e) => {
             warn!(
@@ -365,7 +957,7 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             None
         }
     };
-    let mut grunt_hotkey: Option<HotKey> = match config.hotkey_grunt.parse() {
+    let grunt_hotkey: Option<HotKey> = match config.hotkey_grunt.parse() {
         Ok(hk) => Some(hk),
         Err(e) => {
             warn!("invalid hotkey_grunt \"{}\": {e}", config.hotkey_grunt);
@@ -390,11 +982,11 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     {
         warn!("cannot register grunt hotkey: {e}");
     }
-    info!(hotkey = config.hotkey, mode = ?config.mode, inject = ?detected_inject, "daemon ready");
+    info!(hotkey = config.hotkey, mode = ?config.mode, inject = ?detected_inject, inline_suggestion, "daemon ready");
 
-    // Tray menu (the tray icon itself is created once the loop starts,
-    // as required on Linux/macOS). Option toggles apply immediately and
-    // are persisted to the config file.
+    // Tray menu (the tray icon itself is created in `resumed` once the
+    // event loop is running on the main thread). Option toggles apply
+    // immediately and are persisted to the config file.
     let pause_item = CheckMenuItem::new(t!("tray.pause"), true, false, None);
     let paste_item = MenuItem::new(t!("tray.paste_last"), true, None);
     let history_item = MenuItem::new(t!("tray.history"), true, None);
@@ -430,16 +1022,11 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     // Hot-reload: when the settings window rewrites the config file the
     // daemon re-registers hotkeys and updates the toggles on the fly.
     let config_path = config::config_path().ok();
-    let file_mtime =
-        |p: &std::path::Path| std::fs::metadata(p).ok().and_then(|m| m.modified().ok());
-    let mut config_mtime = config_path.as_deref().and_then(file_mtime);
-    let mut reload_check = Instant::now();
-    let mut cfg = config.clone();
+    let config_mtime = config_path
+        .as_deref()
+        .and_then(|p| std::fs::metadata(p).ok().and_then(|m| m.modified().ok()));
 
-    let mut tray: Option<TrayIcon> = None;
-    let mut icon_state = IconState::Idle;
-    let mut mode = config.mode;
-    let mut dictation = Dictation {
+    let dictation = Dictation {
         recorder: None,
         started: Instant::now(),
         hands_free: false,
@@ -452,10 +1039,21 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
         committed: 0,
         last_commit_check: Instant::now(),
         stop_at: None,
+        pressed_at: Instant::now(),
+        live_pipe: Arc::clone(&live_pipe),
+        confirm: Arc::clone(&confirm_with_tab),
+        inline_suggestion,
+        take_generation: Arc::clone(&take_generation),
+        preview_target: None,
+        #[cfg(feature = "ui")]
+        preview_proxy: event_loop.create_proxy(),
+        #[cfg(target_os = "linux")]
+        inline_tx,
     };
-    let mut grunt = GruntCapture {
+    let grunt = GruntCapture {
         recorder: None,
         started: Instant::now(),
+        pressed_at: Instant::now(),
         hands_free: false,
         last_partial: Instant::now(),
         pipe: Arc::clone(&grunt_pipe),
@@ -472,19 +1070,31 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
     {
         let proxy = event_loop.create_proxy();
         let waker = Box::new(move || {
-            let _ = proxy.send_event(());
+            let _ = proxy.send_event(DaemonEvent::Wake);
         });
         if let Err(e) = crate::ipc::start_listener(ipc_tx, waker) {
             warn!("failed to start ipc listener: {e}");
         }
     }
+    #[cfg(not(unix))]
+    drop(ipc_tx);
 
-    // The loop below does not run on its own: measured on cosmic-comp, tao's
-    // `ControlFlow::WaitUntil` never fires without an incoming event, so
-    // everything the body defers — the stop hold, auto-stop on silence,
-    // streaming commits, clearing the tray badge when the worker is done —
-    // would wait for the next keystroke instead. Wake it from here while
-    // there is something in flight.
+    // Route tray menu events through the winit proxy. On Linux `ksni`
+    // delivers them from its own worker thread: registering a handler
+    // (rather than polling `MenuEvent::receiver()`) wakes the event loop
+    // directly and never races the muda channel.
+    {
+        let proxy = event_loop.create_proxy();
+        MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
+            let _ = proxy.send_event(DaemonEvent::Menu(e));
+        })));
+    }
+
+    // Heartbeat thread poking the winit loop: `ControlFlow::WaitUntil`
+    // alone is not trusted to wake reliably on every compositor while a
+    // stop hold (STOP_HOLD), silence auto-stop, streaming commit or amber
+    // processing badge is pending. It pokes the loop via the winit proxy
+    // only while `ticking` is set; at rest it sleeps for IDLE_TICK.
     let ticking = Arc::new(AtomicBool::new(false));
     {
         let proxy = event_loop.create_proxy();
@@ -493,46 +1103,169 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             loop {
                 let active = ticking.load(Ordering::Relaxed);
                 std::thread::sleep(if active { POLL_INTERVAL } else { IDLE_TICK });
-                if active && proxy.send_event(()).is_err() {
+                if active && proxy.send_event(DaemonEvent::Wake).is_err() {
                     break; // the event loop is gone: so is the daemon
                 }
             }
         });
     }
 
-    event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::WaitUntil(Instant::now() + POLL_INTERVAL);
+    let mut app = DaemonApp {
+        menu: Some(menu),
+        hotkey_manager,
+        hotkey,
+        paste_hotkey,
+        grunt_hotkey,
+        esc_hotkey,
+        pause_item,
+        paste_item,
+        history_item,
+        grunts_item,
+        voice_item,
+        toggle_item,
+        clip_item,
+        settings_item,
+        quit_item,
+        config_path,
+        config_mtime,
+        cfg: config.clone(),
+        tray: None,
+        icon_state: IconState::Idle,
+        mode: config.mode,
+        dictation,
+        grunt,
+        voice_commands,
+        clipboard_only,
+        audio_cues,
+        stationary_noise_reduction,
+        auto_stop_ms,
+        streaming_commit,
+        input_device,
+        dictionary,
+        cleanup_options,
+        processing,
+        worker_tx,
+        ipc_rx,
+        hotkey_rx,
+        ticking,
+        live_pipe,
+        suggestion,
+        confirm_with_tab,
+        last_live_partial: Instant::now(),
+        reload_check: Instant::now(),
+        was_dictating: false,
+    };
+    let result = event_loop.run_app(&mut app);
+    take_generation.fetch_add(1, Ordering::AcqRel);
+    MenuEvent::set_event_handler(None);
+    app.tray.take();
+    // Closing the channel ends the worker, which then frees the model.
+    // Exiting meanwhile crashes: `exit` tears the GPU driver down under it.
+    drop(app);
+    let _ = worker_done.recv_timeout(WORKER_EXIT_TIMEOUT);
+    result.context("winit event loop failed")?;
+    Ok(())
+}
 
-        if let Event::NewEvents(StartCause::Init) = event {
-            match TrayIconBuilder::new()
-                .with_menu(Box::new(menu.clone()))
-                .with_tooltip("grunt-bone dictation")
-                .with_icon(tray_icon_image(IconState::Idle))
-                .build()
-            {
-                Ok(t) => tray = Some(t),
-                Err(e) => error!("cannot create tray icon: {e}"),
-            }
-        }
+enum DaemonEvent {
+    Wake,
+    Menu(MenuEvent),
+    #[cfg(feature = "ui")]
+    PreviewClosed(u32, bool),
+    #[cfg(target_os = "linux")]
+    InlineKey(u32, crate::inline_wayland::CaptureKey),
+}
+
+struct DaemonApp {
+    menu: Option<Menu>,
+    hotkey_manager: GlobalHotKeyManager,
+    hotkey: HotKey,
+    paste_hotkey: Option<HotKey>,
+    grunt_hotkey: Option<HotKey>,
+    esc_hotkey: HotKey,
+    pause_item: CheckMenuItem,
+    paste_item: MenuItem,
+    history_item: MenuItem,
+    grunts_item: MenuItem,
+    voice_item: CheckMenuItem,
+    toggle_item: CheckMenuItem,
+    clip_item: CheckMenuItem,
+    settings_item: MenuItem,
+    quit_item: MenuItem,
+    config_path: Option<std::path::PathBuf>,
+    config_mtime: Option<std::time::SystemTime>,
+    cfg: Config,
+    tray: Option<TrayIcon>,
+    icon_state: IconState,
+    mode: DictationMode,
+    dictation: Dictation,
+    grunt: GruntCapture,
+    voice_commands: Arc<AtomicBool>,
+    clipboard_only: Arc<AtomicBool>,
+    audio_cues: Arc<AtomicBool>,
+    stationary_noise_reduction: Arc<AtomicBool>,
+    auto_stop_ms: Arc<AtomicU32>,
+    streaming_commit: Arc<AtomicBool>,
+    input_device: Arc<Mutex<String>>,
+    dictionary: Arc<Mutex<std::collections::BTreeMap<String, String>>>,
+    cleanup_options: Arc<Mutex<crate::cleanup::Options>>,
+    processing: Arc<AtomicBool>,
+    worker_tx: mpsc::Sender<WorkerMsg>,
+    ipc_rx: mpsc::Receiver<crate::ipc::IpcCommand>,
+    hotkey_rx: mpsc::Receiver<(GlobalHotKeyEvent, Instant)>,
+    ticking: Arc<AtomicBool>,
+    live_pipe: GruntPipe,
+    suggestion: GruntPipe,
+    confirm_with_tab: Arc<AtomicBool>,
+    last_live_partial: Instant,
+    reload_check: Instant,
+    was_dictating: bool,
+}
+
+impl DaemonApp {
+    fn tick(&mut self, event_loop: &ActiveEventLoop) {
+        event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + POLL_INTERVAL));
 
         let ui = UiCtx {
-            hotkeys: &hotkey_manager,
-            esc: esc_hotkey,
+            hotkeys: &self.hotkey_manager,
+            esc: self.esc_hotkey,
         };
+
+        // A new take replaces an unanswered suggestion.
+        if self.dictation.recording() || self.grunt.recording() {
+            close_suggestion(&self.suggestion);
+        }
+
+        // The preview pill belongs only to the non-inline dictation path.
+        let is_dictating = self.dictation.recording();
+        if !self.was_dictating && is_dictating {
+            self.last_live_partial = self.dictation.started;
+            if !self.dictation.inline_suggestion
+                && self.dictation.preview_target.is_none()
+                && spawn_live_preview(&self.live_pipe, &self.worker_tx)
+            {
+                grunt_send(&self.live_pipe, "level 0.000");
+            }
+        } else if self.was_dictating && !is_dictating {
+            grunt_send(&self.live_pipe, "quit");
+            // Drop ChildStdin to send EOF to the pill process.
+            self.live_pipe.lock().unwrap().take();
+        }
+        self.was_dictating = is_dictating;
 
         // Stream the mic level to the capture window and refresh the
         // live transcription while a Grunt is being recorded.
-        if let Some(r) = &grunt.recorder {
-            grunt_send(&grunt.pipe, &format!("level {:.3}", r.level()));
-            if grunt.last_partial.elapsed() >= GRUNT_PARTIAL_EVERY {
-                grunt.last_partial = Instant::now();
+        if let Some(r) = &self.grunt.recorder {
+            grunt_send(&self.grunt.pipe, &format!("level {:.3}", r.level()));
+            if self.grunt.last_partial.elapsed() >= GRUNT_PARTIAL_EVERY {
+                self.grunt.last_partial = Instant::now();
                 match r.snapshot() {
                     Ok(samples)
                         if samples.len() > audio_min_samples()
                             && (samples.len() as f32 / crate::stt::SAMPLE_RATE as f32)
                                 < GRUNT_LIVE_MAX_SECS =>
                     {
-                        let _ = worker_tx.send(WorkerMsg::GruntPartial(samples));
+                        let _ = self.worker_tx.send(WorkerMsg::GruntPartial(samples));
                     }
                     Ok(_) => {}
                     Err(e) => warn!("audio snapshot failed: {e:#}"),
@@ -540,66 +1273,109 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             }
         }
 
+        // Refresh the composition with audio from this take only. Any
+        // earlier slices already transcribed by the worker form its prefix.
+        let inline = self.dictation.inline_suggestion;
+        if let Some(r) = &self.dictation.recorder
+            && (inline
+                || (self.dictation.stop_at.is_none() && self.live_pipe.lock().unwrap().is_some()))
+        {
+            if !inline {
+                grunt_send(&self.live_pipe, &format!("level {:.3}", r.level()));
+            }
+            let fast_preview = inline || self.dictation.preview_target.is_some();
+            let interval = if fast_preview {
+                DICTATION_PARTIAL_EVERY
+            } else {
+                GRUNT_PARTIAL_EVERY
+            };
+            if self.last_live_partial.elapsed() >= interval {
+                self.last_live_partial = Instant::now();
+                match r.snapshot() {
+                    Ok(mut samples) => {
+                        samples.drain(..self.dictation.committed.min(samples.len()));
+                        let generation = self.dictation.take_generation.load(Ordering::Acquire);
+                        if samples.len() > audio_min_samples()
+                            && (fast_preview
+                                || (samples.len() as f32 / crate::stt::SAMPLE_RATE as f32)
+                                    < GRUNT_LIVE_MAX_SECS)
+                        {
+                            let _ = self
+                                .worker_tx
+                                .send(WorkerMsg::DictationPartial(samples, generation));
+                        }
+                    }
+                    Err(e) => warn!("audio snapshot failed: {e:#}"),
+                }
+            }
+        }
+
         // Transcribe what is already finished of a long dictation, so the
         // stop only has to wait for the tail.
-        dictation.commit_ready_audio(Instant::now(), &worker_tx);
+        self.dictation
+            .commit_ready_audio(Instant::now(), &self.worker_tx);
 
         // Close a take whose stop hold has run out.
-        dictation.finish_pending(Instant::now(), &ui, &worker_tx);
+        self.dictation
+            .finish_pending(Instant::now(), &ui, &self.worker_tx);
 
         // Auto-stop: close a hands-free take once it ends in silence.
         // A held key still decides for itself, so only hands-free and
         // toggle takes (every Wayland trigger is one) are watched.
         let now = Instant::now();
-        if let Some(level) = dictation.recorder.as_ref().map(Recorder::level)
-            && (dictation.hands_free || mode == DictationMode::Toggle)
-            && dictation.silence.poll(level, now)
+        if let Some(level) = self.dictation.recorder.as_ref().map(Recorder::level)
+            && self.dictation.preview_target.is_none()
+            && (self.dictation.hands_free || self.mode == DictationMode::Toggle)
+            && self.dictation.silence.poll(level, now)
         {
             info!("auto-stop: dictation ended on silence");
-            dictation.finish(&ui, &worker_tx);
+            self.dictation.finish(&ui, &self.worker_tx);
         }
-        if let Some(level) = grunt.recorder.as_ref().map(Recorder::level)
-            && (grunt.hands_free || mode == DictationMode::Toggle)
-            && grunt.silence.poll(level, now)
+        if let Some(level) = self.grunt.recorder.as_ref().map(Recorder::level)
+            && (self.grunt.hands_free || self.mode == DictationMode::Toggle)
+            && self.grunt.silence.poll(level, now)
         {
             info!("auto-stop: grunt ended on silence");
-            grunt.finish(&ui, &worker_tx);
+            self.grunt.finish(&ui, &self.worker_tx);
         }
 
         // Hot-reload the config when the file changes (settings Save).
         // Skipped while recording so an in-flight take keeps its keys.
-        if reload_check.elapsed() >= Duration::from_secs(1) {
-            reload_check = Instant::now();
-            if let Some(path) = config_path.as_deref()
-                && !dictation.recording()
-                && !grunt.recording()
+        if self.reload_check.elapsed() >= Duration::from_secs(1) {
+            self.reload_check = Instant::now();
+            let file_mtime =
+                |p: &std::path::Path| std::fs::metadata(p).ok().and_then(|m| m.modified().ok());
+            if let Some(path) = self.config_path.as_deref()
+                && !self.dictation.recording()
+                && !self.grunt.recording()
             {
                 let mtime = file_mtime(path);
-                if mtime != config_mtime {
-                    config_mtime = mtime;
+                if mtime != self.config_mtime {
+                    self.config_mtime = mtime;
                     match config::load() {
                         Ok(new) => {
-                            if new.hotkey != cfg.hotkey {
+                            if new.hotkey != self.cfg.hotkey {
                                 match new.hotkey.parse::<HotKey>() {
                                     Ok(hk) => {
-                                        let _ = hotkey_manager.unregister(hotkey);
-                                        if let Err(e) = hotkey_manager.register(hk) {
+                                        let _ = self.hotkey_manager.unregister(self.hotkey);
+                                        if let Err(e) = self.hotkey_manager.register(hk) {
                                             error!(
                                                 "cannot register hotkey \"{}\": {e}",
                                                 new.hotkey
                                             );
                                         }
-                                        hotkey = hk;
+                                        self.hotkey = hk;
                                     }
                                     Err(e) => warn!("invalid hotkey \"{}\": {e}", new.hotkey),
                                 }
                             }
-                            if new.hotkey_paste_last != cfg.hotkey_paste_last {
-                                if let Some(old) = paste_hotkey.take() {
-                                    let _ = hotkey_manager.unregister(old);
+                            if new.hotkey_paste_last != self.cfg.hotkey_paste_last {
+                                if let Some(old) = self.paste_hotkey.take() {
+                                    let _ = self.hotkey_manager.unregister(old);
                                 }
-                                paste_hotkey = match new.hotkey_paste_last.parse::<HotKey>() {
-                                    Ok(hk) => hotkey_manager
+                                self.paste_hotkey = match new.hotkey_paste_last.parse::<HotKey>() {
+                                    Ok(hk) => self
+                                        .hotkey_manager
                                         .register(hk)
                                         .map_err(|e| warn!("cannot register paste-last: {e}"))
                                         .ok()
@@ -613,12 +1389,13 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                                     }
                                 };
                             }
-                            if new.hotkey_grunt != cfg.hotkey_grunt {
-                                if let Some(old) = grunt_hotkey.take() {
-                                    let _ = hotkey_manager.unregister(old);
+                            if new.hotkey_grunt != self.cfg.hotkey_grunt {
+                                if let Some(old) = self.grunt_hotkey.take() {
+                                    let _ = self.hotkey_manager.unregister(old);
                                 }
-                                grunt_hotkey = match new.hotkey_grunt.parse::<HotKey>() {
-                                    Ok(hk) => hotkey_manager
+                                self.grunt_hotkey = match new.hotkey_grunt.parse::<HotKey>() {
+                                    Ok(hk) => self
+                                        .hotkey_manager
                                         .register(hk)
                                         .map_err(|e| warn!("cannot register grunt hotkey: {e}"))
                                         .ok()
@@ -629,26 +1406,33 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                                     }
                                 };
                             }
-                            mode = new.mode;
-                            toggle_item.set_checked(mode == DictationMode::Toggle);
-                            voice_commands.store(new.voice_commands, Ordering::Relaxed);
-                            voice_item.set_checked(new.voice_commands);
-                            clipboard_only.store(new.clipboard_only, Ordering::Relaxed);
-                            clip_item.set_checked(new.clipboard_only);
-                            audio_cues.store(new.audio_cues, Ordering::Relaxed);
-                            stationary_noise_reduction
+                            self.mode = new.mode;
+                            self.toggle_item
+                                .set_checked(self.mode == DictationMode::Toggle);
+                            self.voice_commands
+                                .store(new.voice_commands, Ordering::Relaxed);
+                            self.voice_item.set_checked(new.voice_commands);
+                            self.clipboard_only
+                                .store(new.clipboard_only, Ordering::Relaxed);
+                            self.clip_item.set_checked(new.clipboard_only);
+                            self.confirm_with_tab
+                                .store(new.confirm_with_tab, Ordering::Relaxed);
+                            self.audio_cues.store(new.audio_cues, Ordering::Relaxed);
+                            self.stationary_noise_reduction
                                 .store(new.stationary_noise_reduction, Ordering::Relaxed);
-                            auto_stop_ms.store(new.auto_stop_silence_ms, Ordering::Relaxed);
-                            streaming_commit.store(new.streaming_commit, Ordering::Relaxed);
-                            *input_device.lock().unwrap() = new.input_device.clone();
-                            *dictionary.lock().unwrap() = new.dictionary.clone();
-                            *cleanup_options.lock().unwrap() = new.cleanup_options();
+                            self.auto_stop_ms
+                                .store(new.auto_stop_silence_ms, Ordering::Relaxed);
+                            self.streaming_commit
+                                .store(new.streaming_commit, Ordering::Relaxed);
+                            *self.input_device.lock().unwrap() = new.input_device.clone();
+                            *self.dictionary.lock().unwrap() = new.dictionary.clone();
+                            *self.cleanup_options.lock().unwrap() = new.cleanup_options();
                             info!(
                                 hotkey = new.hotkey,
                                 grunt = new.hotkey_grunt,
                                 "config reloaded"
                             );
-                            cfg = new;
+                            self.cfg = new;
                         }
                         Err(e) => warn!("config reload failed: {e:#}"),
                     }
@@ -658,16 +1442,16 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
 
         // The tray icon is the only status display: red badge while
         // recording, amber badge while transcribing.
-        let wanted = if dictation.recording() || grunt.recording() {
+        let wanted = if self.dictation.recording() || self.grunt.recording() {
             IconState::Recording
-        } else if processing.load(Ordering::Relaxed) {
+        } else if self.processing.load(Ordering::Relaxed) {
             IconState::Processing
         } else {
             IconState::Idle
         };
-        if wanted != icon_state {
-            icon_state = wanted;
-            if let Some(t) = &tray {
+        if wanted != self.icon_state {
+            self.icon_state = wanted;
+            if let Some(t) = &mut self.tray {
                 let _ = t.set_icon(Some(tray_icon_image(wanted)));
                 let _ = t.set_tooltip(Some(match wanted {
                     IconState::Idle => "grunt-bone dictation",
@@ -677,33 +1461,42 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             }
         }
 
-        while let Ok(cmd) = ipc_rx.try_recv() {
+        while let Ok(cmd) = self.ipc_rx.try_recv() {
             match cmd {
                 #[cfg(unix)]
                 crate::ipc::IpcCommand::Dictation => {
+                    if self.pause_item.is_checked() || self.grunt.recording() {
+                        continue;
+                    }
                     tracing::info!("IPC trigger: dictation");
-                    if !dictation.recording() {
-                        dictation.start(&ui);
+                    if !self.dictation.recording() {
+                        self.dictation.start(&ui);
                         // No key is held: a desktop shortcut delivers the
                         // press only, so the take is hands-free by nature.
-                        dictation.hands_free = dictation.recording();
+                        self.dictation.hands_free = self.dictation.recording();
                     } else {
-                        dictation.finish(&ui, &worker_tx);
+                        self.dictation.finish(&ui, &self.worker_tx);
                     }
                 }
                 #[cfg(unix)]
                 crate::ipc::IpcCommand::PasteLast => {
+                    if self.dictation.preview_target.is_some() {
+                        continue;
+                    }
                     tracing::info!("IPC trigger: paste_last");
-                    let _ = worker_tx.send(WorkerMsg::PasteLast);
+                    let _ = self.worker_tx.send(WorkerMsg::PasteLast);
                 }
                 #[cfg(unix)]
                 crate::ipc::IpcCommand::Grunt => {
+                    if self.pause_item.is_checked() || self.dictation.recording() {
+                        continue;
+                    }
                     tracing::info!("IPC trigger: grunt");
-                    if !grunt.recording() {
-                        grunt.start(&ui);
-                        grunt.hands_free = grunt.recording();
+                    if !self.grunt.recording() {
+                        self.grunt.start(&ui);
+                        self.grunt.hands_free = self.grunt.recording();
                     } else {
-                        grunt.finish(&ui, &worker_tx);
+                        self.grunt.finish(&ui, &self.worker_tx);
                     }
                 }
                 #[cfg(not(unix))]
@@ -711,19 +1504,19 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             }
         }
 
-        while let Ok(hk_event) = GlobalHotKeyEvent::receiver().try_recv() {
-            if pause_item.is_checked() {
+        while let Ok((hk_event, at)) = self.hotkey_rx.try_recv() {
+            if self.pause_item.is_checked() {
                 continue;
             }
 
             // Escape cancels an in-flight recording without pasting.
-            if hk_event.id == esc_hotkey.id() {
+            if hk_event.id == self.esc_hotkey.id() {
                 if hk_event.state == HotKeyState::Pressed {
-                    if dictation.recording() {
-                        dictation.cancel(&ui, &worker_tx);
+                    if self.dictation.recording() {
+                        self.dictation.cancel(&ui, &self.worker_tx);
                         info!("dictation cancelled");
-                    } else if grunt.recording() {
-                        grunt.cancel(&ui);
+                    } else if self.grunt.recording() {
+                        self.grunt.cancel(&ui);
                         info!("grunt cancelled");
                     }
                 }
@@ -733,26 +1526,27 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
             // Grunt hotkey: same hold/tap-lock semantics as dictation,
             // but the transcript goes to the capture window, not the
             // focused app. The two recordings are mutually exclusive.
-            if grunt_hotkey.is_some_and(|hk| hk_event.id == hk.id()) {
-                if dictation.recording() {
+            if self.grunt_hotkey.is_some_and(|hk| hk_event.id == hk.id()) {
+                if self.dictation.recording() {
                     continue;
                 }
                 match hk_event.state {
                     HotKeyState::Pressed => {
-                        if !grunt.recording() {
-                            grunt.start(&ui);
-                        } else if grunt.hands_free {
-                            grunt.finish(&ui, &worker_tx);
+                        if !self.grunt.recording() {
+                            self.grunt.start(&ui);
+                            self.grunt.pressed_at = at;
+                        } else if self.grunt.hands_free {
+                            self.grunt.finish(&ui, &self.worker_tx);
                         }
                         // else: key auto-repeat while holding — ignore.
                     }
                     HotKeyState::Released => {
-                        if grunt.recording() && !grunt.hands_free {
-                            if grunt.started.elapsed() < TAP_THRESHOLD {
-                                grunt.hands_free = true;
+                        if self.grunt.recording() && !self.grunt.hands_free {
+                            if is_tap(self.grunt.pressed_at, at, self.grunt.started) {
+                                self.grunt.hands_free = true;
                                 info!("grunt hands-free lock");
                             } else {
-                                grunt.finish(&ui, &worker_tx);
+                                self.grunt.finish(&ui, &self.worker_tx);
                             }
                         }
                     }
@@ -760,100 +1554,205 @@ pub fn run(config: Config, first_run: bool, acceleration: crate::stt::Accelerati
                 continue;
             }
 
-            if paste_hotkey.is_some_and(|hk| hk_event.id == hk.id()) {
-                if hk_event.state == HotKeyState::Pressed {
-                    let _ = worker_tx.send(WorkerMsg::PasteLast);
+            if self.paste_hotkey.is_some_and(|hk| hk_event.id == hk.id()) {
+                if hk_event.state == HotKeyState::Pressed && self.dictation.preview_target.is_none()
+                {
+                    let _ = self.worker_tx.send(WorkerMsg::PasteLast);
                 }
                 continue;
             }
 
-            if hk_event.id != hotkey.id() || grunt.recording() {
+            if hk_event.id != self.hotkey.id() || self.grunt.recording() {
                 continue;
             }
 
-            match (mode, hk_event.state) {
+            match (self.mode, hk_event.state) {
                 (DictationMode::PushToTalk, HotKeyState::Pressed) => {
-                    if !dictation.recording() {
-                        dictation.start(&ui);
-                    } else if dictation.hands_free {
-                        dictation.finish(&ui, &worker_tx);
+                    if !self.dictation.recording() {
+                        self.dictation.start(&ui);
+                        self.dictation.pressed_at = at;
+                    } else if self.dictation.hands_free {
+                        self.dictation.finish(&ui, &self.worker_tx);
                     }
                     // else: key auto-repeat while holding — ignore.
                 }
                 (DictationMode::PushToTalk, HotKeyState::Released) => {
-                    if dictation.recording() && !dictation.hands_free {
-                        if dictation.started.elapsed() < TAP_THRESHOLD {
+                    if self.dictation.recording()
+                        && self.dictation.preview_target.is_none()
+                        && !self.dictation.hands_free
+                    {
+                        if is_tap(self.dictation.pressed_at, at, self.dictation.started) {
                             // Quick tap: lock into hands-free dictation.
-                            dictation.hands_free = true;
+                            self.dictation.hands_free = true;
                             info!("hands-free lock");
                         } else {
-                            dictation.finish(&ui, &worker_tx);
+                            self.dictation.finish(&ui, &self.worker_tx);
                         }
                     }
                 }
                 (DictationMode::Toggle, HotKeyState::Pressed) => {
-                    if dictation.recording() {
-                        dictation.finish(&ui, &worker_tx);
+                    if self.dictation.recording() {
+                        self.dictation.finish(&ui, &self.worker_tx);
                     } else {
-                        dictation.start(&ui);
+                        self.dictation.start(&ui);
                     }
                 }
                 (DictationMode::Toggle, HotKeyState::Released) => {}
             }
         }
 
-        while let Ok(menu_event) = MenuEvent::receiver().try_recv() {
-            if menu_event.id == quit_item.id() {
-                grunt_send(&grunt.pipe, "quit");
-                *control_flow = ControlFlow::Exit;
-            } else if menu_event.id == settings_item.id() {
-                spawn_settings();
-            } else if menu_event.id == grunts_item.id() {
-                spawn_list("--grunts");
-            } else if menu_event.id == history_item.id() {
-                spawn_list("--history");
-            } else if menu_event.id == pause_item.id() {
-                // Drop an in-flight recording when pausing.
-                if pause_item.is_checked() {
-                    if dictation.recording() {
-                        dictation.cancel(&ui, &worker_tx);
-                    }
-                    if grunt.recording() {
-                        grunt.cancel(&ui);
-                    }
-                }
-                info!(paused = pause_item.is_checked(), "pause toggled");
-            } else if menu_event.id == paste_item.id() {
-                let _ = worker_tx.send(WorkerMsg::PasteLast);
-            } else if menu_event.id == voice_item.id() {
-                let on = voice_item.is_checked();
-                voice_commands.store(on, Ordering::Relaxed);
-                persist(|c| c.voice_commands = on);
-                info!(voice_commands = on, "voice commands toggled");
-            } else if menu_event.id == toggle_item.id() {
-                mode = if toggle_item.is_checked() {
-                    DictationMode::Toggle
-                } else {
-                    DictationMode::PushToTalk
-                };
-                persist(move |c| c.mode = mode);
-                info!(?mode, "dictation mode toggled");
-            } else if menu_event.id == clip_item.id() {
-                let on = clip_item.is_checked();
-                clipboard_only.store(on, Ordering::Relaxed);
-                persist(|c| c.clipboard_only = on);
-                info!(clipboard_only = on, "clipboard-only toggled");
-            }
-        }
-
         // Keep the heartbeat running only while the body still has deferred
         // work: a capture in progress, a stop waiting out its hold, or a
         // transcription whose end has to clear the tray badge.
-        ticking.store(
-            dictation.recording() || grunt.recording() || processing.load(Ordering::Relaxed),
+        self.ticking.store(
+            self.dictation.recording()
+                || self.grunt.recording()
+                || self.processing.load(Ordering::Relaxed),
             Ordering::Relaxed,
         );
-    });
+    }
+
+    fn handle_menu_event(&mut self, event_loop: &ActiveEventLoop, menu_event: &MenuEvent) {
+        if menu_event.id == self.quit_item.id() {
+            grunt_send(&self.grunt.pipe, "quit");
+            grunt_send(&self.live_pipe, "quit");
+            self.live_pipe.lock().unwrap().take();
+            close_suggestion(&self.suggestion);
+            self.tray.take();
+            MenuEvent::set_event_handler(None);
+            event_loop.exit();
+        } else if menu_event.id == self.settings_item.id() {
+            spawn_settings();
+        } else if menu_event.id == self.grunts_item.id() {
+            spawn_list("--grunts");
+        } else if menu_event.id == self.history_item.id() {
+            spawn_list("--history");
+        } else if menu_event.id == self.pause_item.id() {
+            // Drop an in-flight recording when pausing.
+            if self.pause_item.is_checked() {
+                self.dictation
+                    .take_generation
+                    .fetch_add(1, Ordering::AcqRel);
+                let ui = UiCtx {
+                    hotkeys: &self.hotkey_manager,
+                    esc: self.esc_hotkey,
+                };
+                if self.dictation.recording() {
+                    self.dictation.cancel(&ui, &self.worker_tx);
+                }
+                if self.grunt.recording() {
+                    self.grunt.cancel(&ui);
+                }
+            }
+            info!(paused = self.pause_item.is_checked(), "pause toggled");
+        } else if menu_event.id == self.paste_item.id() && self.dictation.preview_target.is_none() {
+            let _ = self.worker_tx.send(WorkerMsg::PasteLast);
+        } else if menu_event.id == self.voice_item.id() {
+            let on = self.voice_item.is_checked();
+            self.voice_commands.store(on, Ordering::Relaxed);
+            persist(|c| c.voice_commands = on);
+            info!(voice_commands = on, "voice commands toggled");
+        } else if menu_event.id == self.toggle_item.id() {
+            self.mode = if self.toggle_item.is_checked() {
+                DictationMode::Toggle
+            } else {
+                DictationMode::PushToTalk
+            };
+            let mode = self.mode;
+            persist(move |c| c.mode = mode);
+            info!(?mode, "dictation mode toggled");
+        } else if menu_event.id == self.clip_item.id() {
+            let on = self.clip_item.is_checked();
+            self.clipboard_only.store(on, Ordering::Relaxed);
+            persist(|c| c.clipboard_only = on);
+            info!(clipboard_only = on, "clipboard-only toggled");
+        }
+    }
+}
+
+impl ApplicationHandler<DaemonEvent> for DaemonApp {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.tray.is_none()
+            && let Some(menu) = &self.menu
+        {
+            match TrayIconBuilder::new()
+                .with_menu(Box::new(menu.clone()))
+                .with_tooltip("grunt-bone dictation")
+                .with_icon(tray_icon_image(IconState::Idle))
+                .build()
+            {
+                Ok(t) => self.tray = Some(t),
+                Err(e) => error!("cannot create tray icon: {e}"),
+            }
+        }
+        self.tick(event_loop);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: DaemonEvent) {
+        match event {
+            DaemonEvent::Wake => self.tick(event_loop),
+            #[cfg(feature = "ui")]
+            DaemonEvent::PreviewClosed(generation, accepted) => {
+                if self.dictation.take_generation.load(Ordering::Acquire) == generation
+                    && self.dictation.preview_target.is_some()
+                {
+                    let ui = UiCtx {
+                        hotkeys: &self.hotkey_manager,
+                        esc: self.esc_hotkey,
+                    };
+                    if accepted {
+                        info!("dictation confirmed with Tab");
+                        self.dictation.stop_now(&ui, &self.worker_tx);
+                    } else {
+                        info!("dictation preview dismissed");
+                        self.dictation.cancel(&ui, &self.worker_tx);
+                    }
+                    self.tick(event_loop);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            DaemonEvent::InlineKey(generation, key) => {
+                use crate::inline_wayland::CaptureKey;
+
+                if self.dictation.recording()
+                    && self.dictation.take_generation.load(Ordering::Acquire) == generation
+                {
+                    let ui = UiCtx {
+                        hotkeys: &self.hotkey_manager,
+                        esc: self.esc_hotkey,
+                    };
+                    match key {
+                        CaptureKey::Confirm => {
+                            info!("inline dictation confirmed with Tab");
+                            self.dictation.stop_now(&ui, &self.worker_tx);
+                        }
+                        CaptureKey::Cancel => {
+                            info!("inline dictation cancelled with Escape");
+                            self.dictation.cancel(&ui, &self.worker_tx);
+                        }
+                    }
+                    self.tick(event_loop);
+                }
+            }
+
+            DaemonEvent::Menu(menu_event) => {
+                self.handle_menu_event(event_loop, &menu_event);
+                self.tick(event_loop);
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.tick(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        _event: winit::event::WindowEvent,
+    ) {
+    }
 }
 
 /// Persist a tray-menu toggle to the config file (best effort).
@@ -865,7 +1764,12 @@ fn persist(apply: impl FnOnce(&mut Config)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{AUTO_STOP_MIN_MS, SilenceWatch, prepare_microphone_audio};
+    use super::{
+        AUTO_STOP_MIN_MS, Route, SilenceWatch, WorkerMsg, dictation_error, ensure_loaded,
+        error_line, is_tap, prepare_microphone_audio, route,
+    };
+    use crate::commands::PostAction;
+    use crate::inject::InjectMode;
     use std::borrow::Cow;
     use std::time::{Duration, Instant};
 
@@ -875,6 +1779,89 @@ mod tests {
         let prepared = prepare_microphone_audio(&samples, true);
         assert!(matches!(prepared, Cow::Borrowed(_)));
         assert_eq!(prepared.as_ptr(), samples.as_ptr());
+    }
+
+    #[test]
+    fn only_pasteable_text_with_a_pill_is_suggested() {
+        for has_pill in [false, true] {
+            for mode in [InjectMode::Paste, InjectMode::ClipboardOnly] {
+                for text in ["", "buongiorno"] {
+                    for action in [
+                        PostAction::None,
+                        PostAction::PressEnter,
+                        PostAction::Discard,
+                    ] {
+                        let expected = match action {
+                            PostAction::Discard => Route::Drop,
+                            _ if has_pill && mode == InjectMode::Paste && !text.is_empty() => {
+                                Route::Suggest
+                            }
+                            _ => Route::Deliver,
+                        };
+                        assert_eq!(
+                            route(has_pill, mode, text, action),
+                            expected,
+                            "{has_pill} {mode:?} {text:?} {action:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn error_messages_are_translated_and_fit_on_one_line() {
+        let _guard = crate::locale::locale_test_guard();
+        for key in [
+            "error.microphone",
+            "error.model",
+            "error.transcription",
+            "error.transcription_note",
+        ] {
+            assert_ne!(rust_i18n::t!(key), key);
+        }
+        assert_eq!(error_line("one\ntwo \\"), "error one\\ntwo \\\\");
+    }
+
+    #[test]
+    fn a_failed_model_load_is_retried_and_a_loaded_one_is_kept() {
+        let mut slot = None;
+        assert!(ensure_loaded::<u32>(&mut slot, || anyhow::bail!("no model")).is_none());
+        assert_eq!(ensure_loaded(&mut slot, || Ok(1)), Some(&mut 1));
+        assert_eq!(
+            ensure_loaded(&mut slot, || panic!("loaded twice")),
+            Some(&mut 1)
+        );
+    }
+
+    #[test]
+    fn a_failure_is_shown_only_when_nothing_is_left_to_deliver() {
+        let failed = Some("error.transcription");
+        assert_eq!(dictation_error(failed, ""), failed);
+        assert_eq!(dictation_error(failed, "buongiorno"), None);
+        // Silence transcribed without errors is not a failure.
+        assert_eq!(dictation_error(None, ""), None);
+    }
+
+    #[test]
+    fn a_gone_worker_leaves_nothing_processing() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(rx);
+        let processing = std::sync::atomic::AtomicBool::new(false);
+        // A take that reports nothing, so the test spawns no pill.
+        super::send_take(&tx, &processing, WorkerMsg::Deliver);
+        assert!(!processing.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_tap_is_measured_from_the_press_not_from_the_microphone() {
+        let pressed = Instant::now();
+        let ms = |n| pressed + Duration::from_millis(n);
+        // Quick tap while the microphone takes 2 s to open.
+        assert!(is_tap(pressed, ms(100), ms(2000)));
+        // A real hold that released just after the microphone opened.
+        assert!(!is_tap(pressed, ms(600), ms(500)));
     }
 
     #[test]
@@ -959,6 +1946,19 @@ struct Dictation {
     last_commit_check: Instant,
     /// When a requested stop actually closes the take, [`STOP_HOLD`] later.
     stop_at: Option<Instant>,
+    /// When the key that started the take went down.
+    pressed_at: Instant,
+    /// Stdin of the preview pill of this take.
+    live_pipe: GruntPipe,
+    /// Keep the pill open for Tab / Esc (live-reloaded).
+    confirm: Arc<AtomicBool>,
+    inline_suggestion: bool,
+    take_generation: Arc<AtomicU32>,
+    preview_target: Option<PreviewTarget>,
+    #[cfg(feature = "ui")]
+    preview_proxy: winit::event_loop::EventLoopProxy<DaemonEvent>,
+    #[cfg(target_os = "linux")]
+    inline_tx: Option<mpsc::Sender<InlineMessage>>,
 }
 
 impl Dictation {
@@ -973,8 +1973,44 @@ impl Dictation {
     }
 
     fn start(&mut self, ui: &UiCtx) {
+        #[cfg(feature = "ui")]
+        let capture_preview = !self.inline_suggestion && self.confirm.load(Ordering::Relaxed);
+        #[cfg(not(feature = "ui"))]
+        let capture_preview = false;
+        if capture_preview && self.processing.load(Ordering::Relaxed) {
+            return;
+        }
+        self.take_generation.fetch_add(1, Ordering::AcqRel);
+        #[cfg(any(target_os = "linux", feature = "ui"))]
+        let generation = self.take_generation.load(Ordering::Acquire);
+        #[cfg(feature = "ui")]
+        if capture_preview {
+            let target = PreviewTarget::focused();
+            if let Err(e) =
+                spawn_capture_preview(&self.live_pipe, self.preview_proxy.clone(), generation)
+            {
+                error!("cannot start recording preview: {e}");
+                return;
+            }
+            self.preview_target = Some(target);
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(tx) = &self.inline_tx {
+            let _ = tx.send(InlineMessage::Start(
+                generation,
+                crate::toplevel::active_window(),
+            ));
+        }
         let input_device = self.input_device.lock().unwrap().clone();
-        match Recorder::start(&input_device) {
+        #[cfg(target_os = "linux")]
+        let start = if self.inline_suggestion || capture_preview {
+            Recorder::start_low_latency
+        } else {
+            Recorder::start
+        };
+        #[cfg(not(target_os = "linux"))]
+        let start = Recorder::start;
+        match start(&input_device) {
             Ok(r) => {
                 self.recorder = Some(r);
                 self.started = Instant::now();
@@ -985,19 +2021,39 @@ impl Dictation {
                 self.last_commit_check = self.started;
                 self.stop_at = None;
                 self.cue(Cue::Start);
-                // Escape is only grabbed while dictating.
-                if let Err(e) = ui.hotkeys.register(ui.esc) {
+                if !self.inline_suggestion
+                    && !capture_preview
+                    && let Err(e) = ui.hotkeys.register(ui.esc)
+                {
                     warn!("cannot register Escape for cancel: {e}");
                 }
             }
-            Err(e) => error!("cannot start recording: {e:#}"),
+            Err(e) => {
+                #[cfg(target_os = "linux")]
+                if let Some(tx) = &self.inline_tx {
+                    let _ = tx.send(InlineMessage::Cancel(
+                        self.take_generation.load(Ordering::Acquire),
+                    ));
+                }
+                error!("cannot start recording: {e:#}");
+                self.preview_target = None;
+                let pill = self.live_pipe.lock().unwrap().take();
+                dictation_error_notice(pill, self.inline_suggestion, &t!("error.microphone"));
+            }
         }
     }
 
     /// Ask for the take to end. The microphone stays open for [`STOP_HOLD`]
     /// first: the words spoken while reaching for the key are part of the
     /// dictation, and reaching for it takes about that long.
-    fn finish(&mut self, _ui: &UiCtx, _worker_tx: &mpsc::Sender<WorkerMsg>) {
+    fn finish(&mut self, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
+        if self.preview_target.is_some() {
+            return;
+        }
+        if self.inline_suggestion {
+            self.stop_now(ui, worker_tx);
+            return;
+        }
         if self.recorder.is_some() && self.stop_at.is_none() {
             self.stop_at = Some(Instant::now() + STOP_HOLD);
         }
@@ -1015,15 +2071,42 @@ impl Dictation {
         let Some(r) = self.recorder.take() else {
             return;
         };
-        let _ = ui.hotkeys.unregister(ui.esc);
+        let confirmed = self.preview_target.take();
+        if confirmed.is_some() {
+            self.live_pipe.lock().unwrap().take();
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(tx) = &self.inline_tx {
+            let _ = tx.send(InlineMessage::EndCapture(
+                self.take_generation.load(Ordering::Acquire),
+            ));
+        }
+        if !self.inline_suggestion && confirmed.is_none() {
+            let _ = ui.hotkeys.unregister(ui.esc);
+        }
         self.cue(Cue::Stop);
         match r.stop() {
             Ok(samples) if samples.len() > audio_min_samples() => {
                 // Only what has not been committed yet is left to do.
                 let tail = samples.get(self.committed..).unwrap_or(&[]).to_vec();
                 self.committed = 0;
-                self.processing.store(true, Ordering::Relaxed);
-                let _ = worker_tx.send(WorkerMsg::Transcribe(tail));
+                // Taking stdin keeps the pill open past the falling edge.
+                let inline = self
+                    .inline_suggestion
+                    .then(|| self.take_generation.load(Ordering::Acquire));
+                let mut pill = if inline.is_none() && self.confirm.load(Ordering::Relaxed) {
+                    self.live_pipe.lock().unwrap().take()
+                } else {
+                    None
+                };
+                if let Some(stdin) = &mut pill {
+                    send_line(stdin, "proc");
+                }
+                send_take(
+                    worker_tx,
+                    &self.processing,
+                    WorkerMsg::Transcribe(tail, pill, inline, confirmed),
+                );
             }
             Ok(_) => {
                 info!("recording too short, ignored");
@@ -1032,6 +2115,8 @@ impl Dictation {
             Err(e) => {
                 error!("cannot finish recording: {e:#}");
                 self.discard_commits(worker_tx);
+                let pill = self.live_pipe.lock().unwrap().take();
+                dictation_error_notice(pill, self.inline_suggestion, &t!("error.transcription"));
             }
         }
     }
@@ -1039,7 +2124,11 @@ impl Dictation {
     fn cancel(&mut self, ui: &UiCtx, worker_tx: &mpsc::Sender<WorkerMsg>) {
         self.stop_at = None;
         self.recorder = None; // drop the stream, discard audio
-        let _ = ui.hotkeys.unregister(ui.esc);
+        if self.preview_target.take().is_some() {
+            close_suggestion(&self.live_pipe);
+        } else if !self.inline_suggestion {
+            let _ = ui.hotkeys.unregister(ui.esc);
+        }
         self.discard_commits(worker_tx);
         self.cue(Cue::Cancel);
     }
@@ -1047,7 +2136,16 @@ impl Dictation {
     /// Throw away the text of a take that will never be pasted, so it
     /// cannot resurface as the prefix of the next one.
     fn discard_commits(&mut self, worker_tx: &mpsc::Sender<WorkerMsg>) {
-        if self.committed > 0 {
+        #[cfg(not(target_os = "linux"))]
+        self.take_generation.fetch_add(1, Ordering::AcqRel);
+        #[cfg(target_os = "linux")]
+        {
+            let generation = self.take_generation.fetch_add(1, Ordering::AcqRel);
+            if let Some(tx) = &self.inline_tx {
+                let _ = tx.send(InlineMessage::Cancel(generation));
+            }
+        }
+        if self.committed > 0 || self.inline_suggestion {
             self.committed = 0;
             let _ = worker_tx.send(WorkerMsg::DiscardCommits);
         }
@@ -1090,6 +2188,8 @@ impl Dictation {
 struct GruntCapture {
     recorder: Option<Recorder>,
     started: Instant,
+    /// When the key that started the take went down.
+    pressed_at: Instant,
     hands_free: bool,
     /// When the last live-transcription snapshot was sent.
     last_partial: Instant,
@@ -1147,7 +2247,8 @@ impl GruntCapture {
             }
             Err(e) => {
                 error!("cannot start recording: {e:#}");
-                grunt_send(&self.pipe, "quit");
+                let window = self.pipe.lock().unwrap().take();
+                report_error(window, &t!("error.microphone"));
             }
         }
     }
@@ -1164,8 +2265,11 @@ impl GruntCapture {
         match (r.stop(), stdin) {
             (Ok(samples), Some(mut stdin)) if samples.len() > audio_min_samples() => {
                 let _ = writeln!(stdin, "proc"); // window shows "transcribing…"
-                self.processing.store(true, Ordering::Relaxed);
-                let _ = worker_tx.send(WorkerMsg::GruntFinal(samples, stdin));
+                send_take(
+                    worker_tx,
+                    &self.processing,
+                    WorkerMsg::GruntFinal(samples, stdin),
+                );
             }
             (Ok(_), stdin) => {
                 info!("grunt too short, ignored");
@@ -1175,9 +2279,7 @@ impl GruntCapture {
             }
             (Err(e), stdin) => {
                 error!("cannot finish grunt recording: {e:#}");
-                if let Some(mut stdin) = stdin {
-                    let _ = writeln!(stdin, "quit");
-                }
+                report_error(stdin, &t!("error.transcription_note"));
             }
         }
     }
@@ -1253,9 +2355,8 @@ enum IconState {
     Processing,
 }
 
-/// App logo, pre-resized to 64x64 raw RGBA at build time — white variant
-/// for dark taskbars/trays, near-black for light ones (Fluent guidance:
-/// #FFFFFF on dark, #1A1A1A on light).
+/// App logo as 64x64 raw RGBA, made by `scripts/render-icons.py`: cream
+/// variant for dark taskbars/trays, near-black for light ones.
 const TRAY_RGBA_WHITE: &[u8] = include_bytes!("../assets/tray-icon-64.rgba");
 const TRAY_RGBA_DARK: &[u8] = include_bytes!("../assets/tray-icon-64-light.rgba");
 const TRAY_SIZE: u32 = 64;
